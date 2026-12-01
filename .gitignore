@@ -1,0 +1,5 @@
+# local tooling and working history, not part of the game
+.claude/
+backups/
+tools/old-keyhole-course/
+.DS_Store
