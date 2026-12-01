@@ -2,4 +2,6 @@
 .claude/
 backups/
 tools/old-keyhole-course/
+tools/prof-*
+.gate-*/
 .DS_Store

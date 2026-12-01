@@ -32,7 +32,7 @@ const OLD = { v: 1, best: 44, far: 1900, earned: 250000, storesSpent: 700, level
   const did = k.resetGame(), after = k.progress(), b = bought(k);
   ok(did === true && k.bank() === 0 && S.earned === 0 && S.far === 0 && S.best === 0 && b.kit === 0 && b.owned === 0 && b.worn === 0 && b.stock === 0 && S.storesSpent === 0 && S.mis.n.join() === '0,0,0' && S.mis.have.join() === '0,0,0' && after.gen === 1 && after.era === 3,
     'a reset wipes the bank, upgrades, wardrobe, stores, missions and the furthest flight, and counts itself', { bank: k.bank(), far: S.far, ...b, mis: S.mis.n, gen: after.gen });
-  ok(S.fx.winds === 0 && S.fx.reach === 30 && S.fx.pullR === 0, 'and the upgrades really stop working at once', { winds: S.fx.winds, reach: S.fx.reach, pull: S.fx.pullR });
+  ok(S.fx.winds === 0 && S.fx.reach === 44 && S.fx.pullR === 0, 'and the upgrades really stop working at once', { winds: S.fx.winds, reach: S.fx.reach, pull: S.fx.pullR });
   const grew = k.absorb(before);
   ok(grew === false && k.bank() === 0 && bought(k).kit === 0 && S.far === 0, 'a copy from before the reset brings nothing back', { grew, bank: k.bank(), ...bought(k) });
   ok(k.behind(before) === true, 'and the account copy from before the reset counts as behind, so the reset is written over it', k.behind(before));

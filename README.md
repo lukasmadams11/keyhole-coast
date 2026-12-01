@@ -24,14 +24,29 @@ A hold-to-fly endless runner in a single HTML file. A puffin runs along the sea;
   |---|---|
   | `node tools/check.js index.html` | syntax, no name declared twice, smoke flights, the shop |
   | `node tools/traces.js index.html` | 30 recorded flights still come out exactly the same |
+  | `node tools/gate.js before.html after.html` | a change meant to touch only drawing or sound left 180 recorded flights identical, six ways |
   | `node tools/course-pilot.js index.html` | a perfect autopilot is never forced into a hit |
   | `node tools/human-pilots.js index.html 40` | how long pilots that fly like people last |
   | `node tools/feel-logic.js index.html` | the readouts, the bank, missions, mounts on the water, the crash |
   | `node tools/reset-logic.js index.html` | saves and the reset button |
   | `node tools/sleet-logic.js index.html` | the sleet bands |
   | `node tools/mounts-a.js index.html`, `node tools/mounts-b.js index.html` | each mount can follow the course |
+  | `node tools/upgrades-logic.js index.html` | every upgrade and store does what its text says |
+  | `node tools/scores-logic.js index.html` | the best-flights list, Home and End flight |
+  | `node tools/characters-logic.js index.html` | the characters in the scene change nothing in a flight |
 
-  `tools/shot.js` takes screenshots through a headless Chromium (it looks for the one Playwright installs).
+  Picture checks, for a change that is meant to touch only how the game looks. They fly two builds to the same moments in a headless Chromium and compare pixels:
+
+  | Command | What it checks |
+  |---|---|
+  | `node tools/calm-parity.js before.html after.html` | under reduced motion every canvas is pixel for pixel what it was (5,672 moments at four screen widths) |
+  | `node tools/hazard-footprint.js before.html after.html` | nothing new hides, covers or recolours a flock, a skua or the sleet, and nothing new is drawn in the lane ahead (828 pictures at three widths, each also under other random numbers and other beats of the music) |
+  | `node tools/frame-profile.js before.html after.html` | a frame costs no more to draw than it did, with the cost split by painter |
+  | `node tools/look.js index.html out/` | contact sheets of every animation (take-off, crash, each mount arriving and leaving, each hazard) to judge motion by eye |
+  | `node tools/controls.js index.html` | the picture checks still catch deliberately damaged copies of the game (a hazard one shade off, a mark in the lane ahead, a veil over the canvas and so on), and still miss the few things they are known to miss |
+  | `node tools/shot-selftest.js index.html` | the browser driver gives the same picture every time and leaves nothing running |
+
+  Each tool's header says what it does not see. `tools/shot.js` drives the headless Chromium (it looks for the one Playwright installs on a Mac; set `CHROME_BIN` to use another), and `tools/kc-world.js` is the pinned world the picture checks share: no frame loop of the page's own, seeded random numbers, a still clock.
 
 ## Run it locally
 
@@ -43,5 +58,5 @@ python3 -m http.server 8000
 
 ## Notes
 
-- Everything in it is original: the creatures, the hazards, the mounts, and the soundtrack ("Falling Glass").
+- Everything in it is original: the creatures, the hazards, the mounts, and the soundtrack ("Leviathan Skip": a guitar wall, low brass, a string ostinato, big drums and a choir, all synthesised in the page).
 - The game was built with Claude Code. It has been flown mostly by autopilots so far; the sounds and the difficulty have had little tuning by ear and hand.

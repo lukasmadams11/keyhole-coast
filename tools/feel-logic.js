@@ -156,7 +156,7 @@ section('missions', () => {
   const ov = o.Missions.view(), saved = o.progress();
   ok(o.S.mis.n.join() === '7,3,11' && o.S.mis.have.join() === '30,60,2' && ov.slots.length === 3 && ov.done === 21 && o.S.far === 0 && o.levelOf('stone') === 0 && o.levelOf('foam') === 0 && o.bank() === 0 && o.S.earned === 0,
     'a save from the testing phase still loads: mission positions kept, and nothing bought or banked comes through', { slots: ov.slots.map((s) => s.text), bank: o.bank(), earned: o.S.earned, keys: Object.keys(saved) });
-  ok(Object.keys(saved).join() === 'v,era,gen,best,far,earned,levels,owned,missions,storesSpent' && saved.era === 3 && saved.gen === 0, 'and the save keeps its shape, with the era it was written in and its reset count', Object.keys(saved));
+  ok(Object.keys(saved).join() === 'v,era,gen,best,far,earned,levels,owned,missions,storesSpent,scores' && saved.era === 3 && saved.gen === 0, 'and the save keeps its shape, with the era it was written in and its reset count', Object.keys(saved));
   { // a save written since then keeps what it has, under the ids the upgrades have always had
     const n = fresh(); n.absorb({ v: 1, era: 3, earned: 5000, levels: { eye: 2, stone: 1, foam: 3 } });
     ok(n.bank() === 5000 - 25 - 120 - 80 - 50 - 250 - 1000 && n.levelOf('stone') === 1 && n.levelOf('foam') === 3, 'a save written after the testing phase keeps its bank and its levels', { bank: n.bank() });

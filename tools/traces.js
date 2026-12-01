@@ -1,8 +1,7 @@
 // Regression: 30 deterministic hold-to-fly autopilot flights (the pilot follows each leg's line and steps aside from a
 // locked skua) must come out exactly as they were recorded.
-// (Crash builder's copy. Two differences from tools/traces.js, both so that it reads the FLIGHT and not the tumble after it:
-//  the metres column is the distance at the hit (see hitMetres), and no sample is hashed on the step of the hit itself.
-//  Its baseline, expected-flight.txt beside it, was written by this script from the untouched base.html.)
+// It reads the FLIGHT and not the tumble after it: the metres column is the distance at the hit (see hitMetres), and no
+// sample is hashed on the step of the hit itself. Its baseline is expected.txt beside it.
 // node traces.js <html>     Sets hooks.bare (no rides, no launch, no squalls, no streak, no stores) so only the plain
 // course and the flight itself are measured. EXPECT=<file> names the baseline (default: expected.txt beside this script).
 const fs = require('fs');
