@@ -12,7 +12,10 @@
 // frame differ just behind the puffin (about 2,000 pixels at 360 wide: 296 to 2,301 in nine of the ten frames after an
 // albatross left, none in 60 moments of a plain flight, none anywhere under reduced motion) unless S.fx.tail is set to 0
 // for those paints (look.js does that for its counting paints, and puts it back). Two BUILDS given the same sequence of
-// paints still agree, which is what calm-parity.js and hazard-footprint.js rely on. In every case the caller must
+// paints still agree, which is what calm-parity.js and hazard-footprint.js rely on. The fan is not the only such thing:
+// the FIRST paint of a frame can differ from the second by some tens of pixels, one or two levels each, along the sea
+// line, and so can the first paint of a flight begun straight after a finished one, on any build (measured on the
+// builds before and after polish pass 2: 30 to 38 pixels; the cause was not found). In every case the caller must
 //   - render and read pixels in the SAME eval (a later eval can be a frame on in an unpinned page; here it is merely slower), and
 //   - call reseed(n) before a render it will compare (the helpers below that hash or grab do).
 // Helpers in the page (all globals):

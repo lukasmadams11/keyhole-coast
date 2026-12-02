@@ -2458,7 +2458,7 @@ button { font: inherit; color: inherit; }
     if (hooks.plain2 || reduceMotion.matches) return;
     const L = told.list;
     if (L.length >= 64) { let i = 0; while (i < L.length && L[i].kind !== 'fish') i++; L.splice(i < L.length ? i : 0, 1); }   // full: the oldest fish goes first (a fish's marks are done in under half a second; a knock's debris and a payout last longer)
-    L.push(Object.assign({ kind, x, y, at: S.t, seed: told.n++ }, o));
+    L.push(Object.assign({ kind, x, y, at: S.t, seed: told.n++, y0: S.bird.y, vy0: S.bird.vy, v0: S.speed, rk0: S.ride ? S.ride.kind : '' }, o));   // y0, vy0, v0, rk0: the puffin's height and fall, the pace and the ride as it happened
   }
   const fxRnd = (seed, i) => hash(seed * 131 + i * 17 + 5);   // an event's own random numbers, 0 to 1: the same on every paint
   // Where a knock landed, for the painters: (x, y) is the point of contact, (hx, hy, hr) the circle that was struck (a
@@ -2553,6 +2553,7 @@ button { font: inherit; color: inherit; }
         for (const q of S.bubbles) q.y += dy;
         if (S.pickup) S.pickup.y += dy;
         for (let k = 0; k < TRAIL; k++) trail.y[k] += dy;
+        for (const e of told.list) for (const f of ['y', 'y0', 'ky', 'by', 'hy', 'gapY', 'line']) if (typeof e[f] === 'number') e[f] += dy;   // and what the flight has told the painters (drawn only)
       }
       if (S.mode === 'playing' && !S.paused && (Math.abs(W - oldW) / oldW > 0.08 || Math.abs(H - oldH) / oldH > 0.08)) setPaused(true);
     }
@@ -7076,10 +7077,11 @@ button { font: inherit; color: inherit; }
   function flashOld(W, H) { g.globalAlpha = S.flash * 0.3; g.fillStyle = KEY; g.fillRect(-12, -12, W + 24, H + 24); g.globalAlpha = 1; }   // the wash as it always was
   //<catch>
   // The catch, drawn (Pass 2). Each mark is worked out afresh from the event, its age and what the flight is doing now:
-  //   fish   the sprat darts into the beak, where the beak is NOW, in 0.10 to 0.14 s; in a string it leaves a four-point
-  //          star where it was, bigger and brighter with every fish of the string; the beak glints as it arrives (catchFxOver)
+  //   fish   the sprat darts into the beak, where the beak is NOW, in 0.05 to 0.14 s (the faster the flight, the quicker:
+  //          see catchFxT); in a string it leaves a four-point star where it was, bigger and brighter with every fish of
+  //          the string; the beak glints as the string's last fish, or a golden one, arrives (catchFxOver)
   //   clean  the bonus flies to the HUD's fish counter as little sprats (at most 8), 0.03 s apart, 0.35 s in the air
-  //   eel    the sand eel flicks into the beak the same way
+  //   eel    the sand eel is whipped into the beak in 0.09 s, and the beak glints
   // Everything catchFxPaint draws is behind the flocks and the puffin, and nothing is ever drawn more than catchFxAhead units
   // to the right of the puffin's centre: a mark that would be is held back or made smaller first.
   const catchFxAhead = 33, catchFxBeak = [1, 1.1, 1.2, 1.32], catchFxM = [0, 0, 0, 0], catchFxXY = new Float64Array(16);   // the rule is 34 units: one is kept in hand for the camera's lean and the soft edge of a shape
@@ -7167,16 +7169,24 @@ button { font: inherit; color: inherit; }
     }
     g.fillStyle = '#FFFFFF'; g.globalAlpha = 0.95; g.fill();
   }
+  function catchFxT(e) {                              // how long this catch's dart lasts, judged once, from the pace when it was told (e.v0), and kept on the event as e.dur. At flight speed a string's fish are caught 6 to 7 steps apart: a dart of 0.12 s would leave two fish on the same path under the beak all through the string, so the dart keeps pace with the catching (the fish are 26 units apart) and each one is gone as the next arrives. e.own: the pace is slow enough for every fish to have a beat of its own (0.11 s or more between them: the opening row, 181 to 225 units a second, and the first breeze at 228; the next cruises at 252)
+    if (e.dur === undefined) {
+      const v = Math.max(1, +(e.v0 === undefined ? S.speed : e.v0) || 0);
+      e.dur = e.kind === 'eel' ? 0.09 : e.gold ? clamp(36 / v, 0.06, 0.14) : e.big ? clamp(26 / v, 0.05, 0.1) : clamp(31 / v, 0.05, 0.12);
+      e.own = v < 236;
+    }
+    return e.dur;
+  }
   function catchFxPaint(e, age, camX, mix) {          // 'fish', 'clean' and 'eel' events, behind the flocks
     const kind = e.kind;
     if (kind === 'clean') { if (age < 1) catchFxPay(e, age, mix); return; }
-    const eel = kind === 'eel', gold = !eel && !!e.gold, T = eel ? 0.13 : gold ? 0.14 : e.big ? 0.1 : 0.12;
+    const eel = kind === 'eel', gold = !eel && !!e.gold, T = catchFxT(e);
     const f = eel || e.big ? 0 : clamp(e.got / Math.max(1, e.of), 0.1, 1), L = f ? 0.26 + 0.16 * f : 0;       // a string's star: how far through the string this catch is, and how long its star lasts
     if (age >= T && age >= L) return;
     const b = S.bird, px = V.birdX + lerp(b.prevXOff, b.xOff, mix), py = lerp(b.prevY, b.y, mix), lim = px + catchFxAhead;
     const t = Math.max(0, age - (1 - mix) * TUNE.step);                  // the picture's own age: a frame painted between two steps is that much younger
     const y0 = eel ? e.y : e.y + Math.sin(e.at * 2.6 + (+e.ph || 0)) * 1.6, x0 = e.x - camX + S.speed * t;      // where it was last drawn, on the screen: the puffin's own view of it (the camera has run on since)
-    if (e.far === undefined) e.far = !eel && Math.hypot(x0 - px - 2, e.y - py + b.vy * t) > 44;      // judged once: a fish the pelican scooped from far ahead has the pelican's own flick, and nothing here
+    if (e.far === undefined) e.far = !eel && Math.hypot(x0 - px - 2, e.y - (e.y0 === undefined ? py - b.vy * t : e.y0)) > 44;      // judged once: a fish the pelican scooped from far ahead has the pelican's own flick, and nothing here
     if (e.far) return;
     g.lineCap = 'round'; g.lineJoin = 'round';
     if (t < L) {
@@ -7198,11 +7208,18 @@ button { font: inherit; color: inherit; }
     // The dart. It starts where the fish was, hangs there a moment, then goes faster and faster: down under the beak, where
     // it can be seen, and up into the mouth, turning to face the way it goes and shrinking away as it gets there. It is
     // painted behind the puffin, so it slips in under the beak.
-    const u = t / T, k = u * u, q = 1 - k, s0 = eel ? 0.95 : gold ? 1.7 : 1.35, sc = s0 * (1 - k * k), M = catchFxM;
+    // A sprat with time to spare (0.12 s) hangs on the beak's tip and then goes faster and faster (the square of time); at
+    // flight speed there is no time for the hang and it goes straight in (time itself). An eel is the other way about: the
+    // game shows it held in the beak from the catch's own step, so the flick is whipped in at once and slows into the mouth.
+    const u = t / T, u2 = u * u, k = eel ? u * (2 - u) : Math.pow(u, clamp(1 + (T - 0.05) / 0.07, 1, 2)), q = 1 - k, s0 = eel ? 0.95 : gold ? 1.7 : 1.35, sc = s0 * (1 - (eel ? k * k * k * k * k * k : u2 * u2)), M = catchFxM;
     catchFxMouth(px, py);
     let hx = q * (M[2] - x0) + k * (M[0] - M[2]), hy = q * (M[3] - y0) + k * (M[1] - M[3]), hl = Math.hypot(hx, hy) || 1;   // the way it is going
     hx /= hl; hy /= hl;
-    if (eel) { const w = Math.sin(t * 70 + e.seed) * 0.3 * (1 - u), cw = Math.cos(w), sw = Math.sin(w), rx = hx * cw - hy * sw; hy = hx * sw + hy * cw; hx = rx; }   // an eel thrashes
+    if (eel) {                                        // an eel was leaping nose up towards the puffin: it turns into its path from that, and thrashes
+      const m = smooth(Math.min(1, u / 0.4)), w = Math.sin(t * 70 + e.seed) * 0.3 * (1 - u), cw = Math.cos(w), sw = Math.sin(w);
+      hx = hx * m - 0.7 * (1 - m); hy = hy * m - 0.7 * (1 - m); hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
+      const rx = hx * cw - hy * sw; hy = hx * sw + hy * cw; hx = rx;
+    }
     else { const w = smooth(Math.min(1, u / 0.35)); hx = hx * w + 1 - w; hy *= w; hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl; }   // a sprat was swimming the way the puffin flies: it turns into its path
     const ay = Math.abs(hy), ext = eel ? sc * (13.6 * Math.abs(hx) + 4.4 * ay) + 1.4 : sc * Math.max(8 * hx, 6 * ay - 9.5 * hx, hx + 5 * ay) + 1.8;   // how far it reaches to the right of its middle
     const x = Math.min(q * q * x0 + 2 * q * k * M[2] + k * k * M[0], lim - ext), y = q * q * y0 + 2 * q * k * M[3] + k * k * M[1];
@@ -7232,11 +7249,13 @@ button { font: inherit; color: inherit; }
   }
   function catchFxOver(c, wing, look) {               // in the puffin's own frame, straight after the puffin: on its own pixels only
     const L = told.list;
-    for (let i = L.length - 1; i >= 0; i--) {         // the gulp: as a fish of a string (or an eel) arrives, a glint crosses the beak from its tip to its root in 0.08 s, warm for a golden fish. Not for a field: twenty a second would only flicker
+    for (let i = L.length - 1; i >= 0; i--) {         // the gulp: as a catch arrives, a glint crosses the beak from its tip to its root in 0.08 s, warm for a golden fish. It is an accent, so it goes to the catches that end something: the last fish of a string, a golden fish, an eel; and to every fish only at the opening pace (e.own, see catchFxT), where each has a beat of its own. (For every fish at flight speed the glints ran into one another and the beak was pale from the string's first fish to its last.) Not for a field: twenty a second would only flicker
       const e = L[i], age = S.t - e.at;
       if (age > 0.25) break;                          // the list is in the order it was told: nothing older is still arriving
       if (e.big || e.far || (e.kind !== 'fish' && e.kind !== 'eel')) continue;
-      const v = (age - (e.kind === 'eel' ? 0.13 : e.gold ? 0.14 : 0.12) + 0.03) / 0.08;
+      const T = catchFxT(e);
+      if (e.kind === 'fish' && !e.gold && e.got < e.of && !e.own) continue;
+      const v = (age - T + 0.03) / 0.08;
       if (v < 0 || v >= 1) continue;
       const big = catchFxBeak[look.beak | 0] || 1, hd = +look.head || 0, x = lerp(31.5, 14, v);
       c.save();
@@ -7258,13 +7277,17 @@ button { font: inherit; color: inherit; }
   const hitFxSize = { crash: 28, wind: 23, held: 23, lost: 23, through: 15 };       // the mark's radius, units: never past 34 from the contact
   // what flies off, by cause. n pieces; keep: the share of the pace each keeps (world units, so all of it falls behind);
   // vy: how hard it is thrown up (or down); out: thrown outward all round instead, this fast; g: its own gravity;
-  // L: half its length; w: its width as a share of that; life: seconds; spin: radians a second at most; off: how wide it starts
+  // L: half its length; w: its width as a share of that; life: seconds; spin: radians a second at most; off: how wide it starts.
+  // k: air drag, a second (0: none, it falls like a stone under g). A feather is thrown as hard as ever, spends that throw in
+  // about 1/k s and then hangs and sinks at `sink` units a second, as the game's own feathers do (they ease to 36): still a
+  // closed form, x = x0 + v (1 - e^(-k t)) / k
   const hitFxKit = {
-    skein: { n: 8, keep: [0.14, 0.42], vy: [-230, 30], out: null, g: 300, L: [4.2, 6.2], w: 0.34, life: [0.75, 1.2], spin: 16, off: 14 },
-    swarm: { n: 13, keep: [0.3, 0.3], vy: [-40, -40], out: [70, 230], g: 420, L: [1.3, 2.3], w: 0.4, life: [0.6, 1], spin: 22, off: 10 },
-    skua: { n: 5, keep: [0.2, 0.44], vy: [-210, 20], out: null, g: 250, L: [6.4, 8.6], w: 0.32, life: [0.8, 1.2], spin: 10, off: 12 },
-    sleet: { n: 9, keep: [0.04, 0.34], vy: [30, 240], out: null, g: 800, L: [3.4, 6.6], w: 0.2, life: [0.6, 0.9], spin: 12, off: 22 },
+    skein: { n: 8, keep: [0.14, 0.42], vy: [-230, 30], out: null, g: 300, k: 3, sink: 40, L: [4.2, 6.2], w: 0.34, life: [0.75, 1.2], spin: 16, off: 14 },
+    swarm: { n: 13, keep: [0.12, 0.12], vy: [-40, -40], out: [70, 230], g: 420, k: 4, sink: 50, L: [1.3, 2.3], w: 0.4, life: [0.6, 1], spin: 22, off: 10 },
+    skua: { n: 5, keep: [0.2, 0.44], vy: [-210, 20], out: null, g: 250, k: 2.4, sink: 55, L: [6.4, 8.6], w: 0.32, life: [0.8, 1.2], spin: 10, off: 12 },
+    sleet: { n: 9, keep: [0.04, 0.34], vy: [30, 240], out: null, g: 800, k: 0, sink: 0, L: [3.4, 6.6], w: 0.2, life: [0.6, 0.9], spin: 12, off: 22 },
   };
+  const hitFxFlash = 0.05;                                                          // the silhouette: solid on the held frame, gone this long after the clock runs again
   const hitFxP = { x: 0, y: 0, dx: 1, dy: 0, L: 0, W: 0 };                          // the piece in hand (this painter's own scratch)
   const hitFxSil = { cv: null, c: null, size: 0, off: false, bare: { head: null, neck: null, eyes: null } };   // the silhouette's small canvas, made once
   function hitFxPiece(e, kit, i, t, camX) {           // piece i at age t: where it is on the screen, how it lies, how big. False once it is spent
@@ -7273,8 +7296,10 @@ button { font: inherit; color: inherit; }
     let vx, vy;
     if (kit.out) { const a = (i + r(1)) / kit.n * TAU, v = lerp(kit.out[0], kit.out[1], r(2)); vx = e.speed * kit.keep[0] + Math.cos(a) * v; vy = Math.sin(a) * v + kit.vy[0]; }
     else { vx = e.speed * lerp(kit.keep[0], kit.keep[1], r(1)); vy = lerp(kit.vy[0], kit.vy[1], r(2)); }
-    const rot = r(3) * TAU + (r(4) - 0.5) * 2 * kit.spin * t, end = Math.min(1, (life - t) / (life * 0.3));   // it tumbles, and shrinks away over its last third
-    P.x = e.x - camX + kit.off * (r(5) - 0.5) + vx * t; P.y = e.y + kit.off * (r(6) - 0.5) * 0.7 + vy * t + 0.5 * kit.g * t * t;
+    const q = kit.k ? (1 - Math.exp(-kit.k * t)) / kit.k : t;                       // how long it has really travelled for: the air takes the throw out of a feather
+    const rot = r(3) * TAU + (r(4) - 0.5) * 2 * kit.spin * (kit.k ? 0.35 * t + 0.65 * q : t), end = Math.min(1, (life - t) / (life * 0.3));   // it tumbles (a feather less and less), and shrinks away over its last third
+    P.x = e.x - camX + kit.off * (r(5) - 0.5) + vx * q;
+    P.y = e.y + kit.off * (r(6) - 0.5) * 0.7 + (kit.k ? kit.sink * t + (vy - kit.sink) * q : vy * t + 0.5 * kit.g * t * t);
     P.dx = Math.cos(rot); P.dy = Math.sin(rot);
     P.L = lerp(kit.L[0], kit.L[1], r(4)) * end * (kit.out && i % 3 === 2 ? 2.4 : 1);                      // every third fleck of a swarm is a tiny feather
     P.W = P.L * kit.w * (0.3 + 0.7 * Math.abs(Math.cos(r(5) * TAU + t * (5 + 6 * r(6)))));                // turning edge-on as it tumbles
@@ -7349,10 +7374,10 @@ button { font: inherit; color: inherit; }
     const K = hitFxSil, L = told.list;
     if (K.off) return;
     let a = 0;
-    for (let i = L.length - 1; i >= 0; i--) {         // the newest knock that is not a fly-through: solid for the held frame and 0.05 s, gone by 0.12 s
+    for (let i = L.length - 1; i >= 0; i--) {         // the newest knock that is not a fly-through: solid on the held frame (the game holds it 0.06 to 0.07 s), and it lets go as the clock does: gone 0.05 s on, so the knocked bird's own face is back three frames into its tumble
       const e = L[i], age = S.t - e.at;
-      if (e.kind !== 'hit' || e.how === 'through' || age < 0 || age >= 0.12) continue;
-      a = Math.max(a, age < 0.05 ? 1 : 1 - (age - 0.05) / 0.07);
+      if (e.kind !== 'hit' || e.how === 'through' || age < 0 || age >= hitFxFlash) continue;
+      a = Math.max(a, 1 - age / hitFxFlash);
     }
     if (a < 0.02) return;
     if (typeof c.getTransform !== 'function' || typeof c.drawImage !== 'function') { K.off = true; return; }
@@ -7363,21 +7388,24 @@ button { font: inherit; color: inherit; }
       K.cv = document.createElement('canvas'); K.c = K.cv && typeof K.cv.getContext === 'function' ? K.cv.getContext('2d') : null;
       if (!K.c || typeof K.c.setTransform !== 'function') { K.off = true; return; }
     }
-    const want = Math.ceil((88 * s + 4) / 32) * 32;   // the puffin reaches 36 units from its centre at the most: 44 each way, at the main canvas's own scale
+    const fan = S.fx.tail && !S.bird.dazed ? S.fx.tail : 0;                         // the tail-feather upgrade is the puffin's own too, but paintBird draws it outside drawPuffin: it is flashed with the bird it grows from
+    const want = Math.ceil(((fan ? 124 : 88) * s + 4) / 32) * 32;   // the puffin reaches 36 units from its centre at the most (44 each way, at the main canvas's own scale); its long tail feathers 59 (62 each way)
     if (K.size < want) { K.cv.width = want; K.cv.height = want; K.size = want; }
-    const c2 = K.c, half = K.size >> 1, ox = Math.round(me) - half, oy = Math.round(mf) - half;   // whole device pixels, so the copy lands on the very pixels it was cut for
+    const c2 = K.c, half = want >> 1, ox = Math.round(me) - half, oy = Math.round(mf) - half;   // whole device pixels, so the copy lands on the very pixels it was cut for. Only the square this knock needs is cleared, filled and copied
     c2.setTransform(1, 0, 0, 1, 0, 0); c2.globalCompositeOperation = 'source-over'; c2.globalAlpha = 1;
-    c2.clearRect(0, 0, K.size, K.size);
+    c2.clearRect(0, 0, want, want);
     c2.setTransform(ma, mb, mc, md, me - ox, mf - oy);                              // the puffin's own frame again: tilt, squash and all
+    if (fan) { c2.save(); if (look.tail) limbIn(c2, -12, 2, look.tail); perkTail(c2, fan, perkFan, S.t, false); if (look.tail) c2.restore(); c2.restore(); }   // exactly as paintBird has just drawn them; the small canvas is handed on to drawPuffin as it was
     drawPuffin(c2, wing, Object.assign({}, look, { worn: K.bare, pulse: 0, dazed: false }));   // the bird itself: no wardrobe (its loose ends hang their own way on another canvas), no glow, no stars
     c2.setTransform(1, 0, 0, 1, 0, 0);
-    c2.globalCompositeOperation = 'source-in'; c2.fillStyle = KEY; c2.fillRect(0, 0, K.size, K.size);
+    c2.globalCompositeOperation = 'source-in'; c2.fillStyle = KEY; c2.fillRect(0, 0, want, want);
     c2.globalCompositeOperation = 'source-over';
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.drawImage(K.cv, ox, oy); c.restore();
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a * Math.max(c.globalAlpha, 0.62); c.drawImage(K.cv, 0, 0, want, want, ox, oy, want, want); c.restore();   // times the puffin's own alpha, and never under the ghost's mean (the ghost flickers from 0.32 to 0.92 and the hold freezes it): on a ghosted puffin the flash is a veil, and what shows through the puffin still shows
   }
   function flashPaint(W, H, mix) {                    // while S.flash > 0: last in the frame, over everything. A burst round the puffin: KEY, and nowhere more of it than the old wash laid everywhere
     const b = S.bird, f = clamp(S.flash, 0, 1), x = V.birdX + lerp(b.prevXOff, b.xOff, mix), y = lerp(b.prevY, b.y, mix), R = 220 - 50 * f;
-    const top = f * 0.3 * 0.96, stop = (k) => `rgba(255,246,222,${(Math.floor(top * k * 1000) / 1000).toFixed(3)})`;
+    if (!Number.isFinite(x + y)) { flashOld(W, H); return; }
+    const top = f * 0.3 * 0.96, stop = (k) => `rgba(255,246,222,${(Math.floor(top * k * 255) / 255).toFixed(4)})`;   // floored to a whole level of 255, so no stop rounds up
     const glow = g.createRadialGradient(x, y, 0, x, y, R);
     glow.addColorStop(0, stop(1)); glow.addColorStop(0.2, stop(1)); glow.addColorStop(0.5, stop(0.5)); glow.addColorStop(0.8, stop(0.1)); glow.addColorStop(1, stop(0));
     g.globalAlpha = 1; g.fillStyle = glow; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
@@ -7388,7 +7416,8 @@ button { font: inherit; color: inherit; }
   /* The small answers: a leg passed, a close shave, a skua dodged. All of it is air and a loose feather, painted behind
      the flocks and never ahead of the puffin, and each is a pure function of its event's age. Every mark is the same
      sliver of pale paper (nodFxSliver), so the three read as one family: two commas for a pass; a ring, a scrape and a
-     feather for a near thing; a long needle and a ruffle for a hunter's wash. */
+     feather for a near thing; a ruffle of three curls for a hunter's wash. Ages are smoothed by the frame's mix, as the
+     camera and the puffin are, so a mark moves evenly on a screen of any refresh rate. */
   const nodFxLast = 0.9;                              // the longest of them (a feather's drift), in seconds
   // A sliver from (ax, ay) to (bx, by): pointed at both ends, `wide` across its belly, bowed by `bend` to the left of
   // its heading; `at` (0 to 1, a half when left out) slides the belly towards one end. It only adds to the current path.
@@ -7408,7 +7437,7 @@ button { font: inherit; color: inherit; }
   function nodFxPass(e, age, camX, px) {
     if (age > 0.29 || e.ride) return;
     if (e.sh === undefined) {                         // a close shave is told in the same step, and answers for both
-      e.sh = 0; e.v = Math.max(S.speed, 120);
+      e.sh = 0; e.v = Math.max(e.v0 === undefined ? S.speed : e.v0, 120);
       for (const o of told.list) if (o.kind === 'shave' && o.at === e.at && o.x === e.x) e.sh = 1;
     }
     if (e.sh) return;
@@ -7421,21 +7450,25 @@ button { font: inherit; color: inherit; }
       const hx = Math.min(edge + 7 - 6 * i + nodFxCarry(e.v, a), px - 6), hy = e.y - 8.5 + 3.5 * i - (12 - 4 * i) * out;
       const tx = Math.max(hx - len * Math.cos(th), edge + 1), ty = hy - len * Math.sin(th), al = Math.min(1, u / 0.12) * Math.pow(1 - u, 1.2);   // never back over the leg it has just cleared
       g.beginPath(); nodFxSliver(hx, hy, tx, ty, 1.5 + 4.5 * out, (3.3 - 0.6 * i) * (1 - 0.6 * u), 0.3);        // a comma: its belly by the head, a long fine tail
-      g.globalAlpha = 0.2 * al; g.stroke();
+      g.globalAlpha = 0.34 * al; g.stroke();
       g.globalAlpha = 0.7 * al; g.fill();
     }
   }
   // SHAVE (cleared by e.clear, under 9 units; `near` runs from 0 at 9 to 1 at none). In place of the commas:
-  //   the scrape   0 to 0.2 s    a white-hot scratch on a gold one, 15 to 23 units long, along the flight, just off the leg's
-  //                              edge at the rim of the bird that was shaved, on the puffin's side of it (clear of the
-  //                              game's own 'Close!'); for a ball of starlings, just off the puffin on the ball's side
+  //   the scrape   0 to 0.2 s    a white-hot scratch on a gold one, 15 to 23 units long, along the flight, just off the
+  //                              puffin's own flank (15 units and half the clearance from its centre) on the side of the
+  //                              bird that was shaved, where the puffin was as the leg was cleared: it stays there in
+  //                              the air and is left behind. (It used to sit at the shaved bird's height by the leg's
+  //                              edge: in a long leg that bird can be 100 units back and the scratch hung in empty air.)
   //   the ring     0 to 0.32 s   a thin ring of air opens behind the puffin (half its height: 8 units to 17..26) and is left behind
   //   the feather  0 to 0.8 s    one pale feather (two under 5.4 units, three under 2.2) comes off the back, hops, and
   //                              drifts 50 to 75 units back and 35 down, rocking; it fades over its last third
-  function nodFxShave(e, age, camX, px) {
+  function nodFxShave(e, age, camX, px, raw) {
     const b = S.bird, near = clamp(1 - e.clear / 9, 0, 1);
-    if (e.a === undefined) { e.v = Math.max(S.speed, 120); e.a = clamp(Math.atan2(b.vy, e.v), -0.4, 0.4); e.by = b.y - b.vy * age; }   // the flight's slope and the puffin's height as it happened
-    const edge = e.x - camX, ca = Math.cos(e.a), sa = Math.sin(e.a), side = e.by < e.y ? -1 : 1;
+    if (e.a === undefined) { e.v = Math.max(e.v0 === undefined ? S.speed : e.v0, 120); e.a = clamp(Math.atan2(e.vy0 === undefined ? b.vy : e.vy0, e.v), -0.4, 0.4); e.by = e.y0 === undefined ? b.y - b.vy * raw : e.y0; }   // the flight's slope and the puffin's height as it happened
+    // Which side of the puffin the shaved bird is on: by their heights, or (when the puffin has come level with that
+    // bird since, in a long leg) by where the keyhole is, as the game's own 'Close!' decides it.
+    const edge = e.x - camX, ca = Math.cos(e.a), sa = Math.sin(e.a), side = e.form === 'swarm' || Math.abs(e.by - e.y) > 6 ? (e.by < e.y ? -1 : 1) : (e.y < e.gapY ? 1 : -1);
     if (age < 0.32) {
       const k = age / 0.32, ry = lerp(8, 17 + 9 * near, 1 - (1 - k) * (1 - k));
       g.beginPath(); g.ellipse(Math.min(edge + 2 + nodFxCarry(e.v, age), px - 12), e.by + 2, ry * 0.34, ry, e.a, 0, TAU);
@@ -7443,7 +7476,7 @@ button { font: inherit; color: inherit; }
       g.globalAlpha = 0.8 * Math.min(1, age / 0.025) * (1 - k); g.strokeStyle = KEY; g.lineWidth = 0.5 + 1.9 * (1 - k); g.stroke();
     }
     if (age < 0.2) {
-      const k = age / 0.2, f = 1 - k * k, cx = edge + 13, cy = e.form === 'swarm' ? e.by - side * (13 + e.clear / 2) : e.y + side * (10 + e.clear / 2);
+      const k = age / 0.2, f = 1 - k * k, cx = edge + 13, cy = e.by - side * (15 + e.clear / 2);
       const h = Math.min((7.5 + 7.5 * near) * Math.min(1, 0.3 + age / 0.03), (px + 3 - cx) / ca), w = (2.1 + 1.5 * near) * f;
       if (h > 2) {                                    // it starts 5 units clear of the leg's edge (a tail and its keyline reach 4 past it), so it is never under a bird
         const x0 = cx - 8 * ca, y0 = cy - 8 * sa, x1 = cx + h * ca, y1 = cy + h * sa;
@@ -7466,43 +7499,36 @@ button { font: inherit; color: inherit; }
       g.beginPath(); g.moveTo(fx - lx, fy - ly); g.quadraticCurveTo(fx + ly * 0.16, fy - lx * 0.16, fx + lx, fy + ly); g.stroke();
     }
   }
-  // DODGE: the wash of a skua that has gone by.
-  //   the wash     0 to 0.3 s    a long white needle on its lane (e.ky), from just behind its tail back to the puffin's x; the
-  //                              near end whips away to the left (22 units back by 0.1 s, 94 by 0.2 s) as it thins and fades
-  //   the ruffle   0 to 0.25 s   three short curls of air flick off the puffin's back (its belly, when the lane was below),
-  //                              one after another, 0.025 s apart: each jumps 9 units out and swings back over 0.2 s
+  // DODGE: the wash of a skua that has gone by ruffles the puffin on the side it passed.
+  //   the ruffle   0 to 0.32 s   three curls of air flick off the puffin's back (its belly, when the lane was below), one
+  //                              after another, 0.03 s apart, the first on the very frame of the dodge: each starts 20,
+  //                              24 and 28 units from the puffin's centre, jumps 10 units further out and swings half a
+  //                              radian back towards the tail over 0.26 s, thinning and fading as it goes.
+  // (There was a white needle along the skua's lane as well. It lay between the skua's own four lines of torn air, which
+  // are still passing the puffin for 0.08 s after the dodge, and could not be told from them: it is cut.)
   function nodFxDodge(e, age, camX, px, py) {
-    if (age > 0.3) return;
-    if (e.rk === undefined) e.rk = S.ride ? S.ride.kind : '';
-    const k = age / 0.3, side = e.ky < e.y ? -1 : 1;                 // which side of the puffin its lane was on
-    // It starts 32 units behind the skua's middle (its tail and keyline reach 28) and is never thicker than the gap
-    // between the skua's own two inner lines of torn air (2 units either side of the lane; it is 1.45 at most): it lies under none of them.
-    const xl = Math.max(px + (e.kx - e.x) + 32 - huntPace * age, -16), xr = px + 2 - 2400 * age * age, w = 2.4 * (1 - k);
-    if (xr - xl > 6) {
-      const xm = lerp(xr, xl, 0.72), y = e.ky;
-      g.globalAlpha = 0.62 * (1 - k * k); g.fillStyle = '#FFFFFF';
-      g.beginPath();
-      g.moveTo(xr, y); g.quadraticCurveTo(xm, y - w, xl, y - w * 0.35); g.lineTo(xl, y + w * 0.35); g.quadraticCurveTo(xm, y + w, xr, y);
-      nodFxSliver(xr - 12, y - side * 5.5, lerp(xr, xl, 0.62), y - side * 5.5, 0, w * 0.45);      // and a hair of it, on the puffin's side
-      g.fill();
-    }
-    if (e.rk) return;                                 // on a mount the ruffle is left out: the mount fills that air
+    if (age > 0.32) return;
+    if (e.rk === undefined) e.rk = e.rk0 !== undefined ? e.rk0 : S.ride ? S.ride.kind : '';
+    if (e.rk) return;                                 // on a mount the ruffle is left out: the mount and its ribbons fill that air
+    const side = e.ky < e.y ? -1 : 1;                 // which side of the puffin its lane was on
     g.fillStyle = KEY; g.strokeStyle = '#0F2438'; g.lineWidth = 1.5; g.lineJoin = 'round';
     for (let i = 0; i < 3; i++) {
-      const u = (age - 0.025 * i) / 0.2;
-      if (u <= 0 || u >= 1) continue;
-      const out = 1 - (1 - u) * (1 - u), r = 17 + 3.5 * i + 9 * out, th = side * (1.9 + 0.3 * i + 0.45 * out), sp = 0.34 * (1 - 0.4 * u);
-      g.beginPath(); nodFxSliver(px + r * Math.cos(th - sp), py + r * Math.sin(th - sp), px + r * Math.cos(th + sp), py + r * Math.sin(th + sp), r * sp * sp * 1.7, 2.2 * (1 - 0.6 * u));
+      const u = (age - 0.03 * i) / 0.26;
+      if (u < 0 || u >= 1) continue;
+      const out = 1 - (1 - u) * (1 - u), r = 20 + 4 * i + 10 * out, th = side * (1.9 + 0.3 * i + 0.5 * out), sp = 0.4 * (1 - 0.4 * u);
+      g.beginPath(); nodFxSliver(px + r * Math.cos(th - sp), py + r * Math.sin(th - sp), px + r * Math.cos(th + sp), py + r * Math.sin(th + sp), r * sp * sp * 1.7, 2.8 * (1 - 0.6 * u));
       g.globalAlpha = 0.22 * (1 - u); g.stroke();
-      g.globalAlpha = 0.85 * (1 - u); g.fill();
+      g.globalAlpha = 0.9 * (1 - u); g.fill();
     }
   }
   function nodFxPaint(e, age, camX, mix) {            // 'pass', 'shave' and 'dodge' events, behind the flocks
     if (age > nodFxLast) return;
-    const b = S.bird, px = V.birdX + lerp(b.prevXOff, b.xOff, mix);
-    if (e.kind === 'pass') nodFxPass(e, age, camX, px);
-    else if (e.kind === 'shave') nodFxShave(e, age, camX, px);
-    else if (e.kind === 'dodge') nodFxDodge(e, age, camX, px, lerp(b.prevY, b.y, mix));
+    // The flight's clock moves a step at a time, but the frame shows a moment between two steps (mix, 0 to 1): the
+    // marks are aged to that moment, so they move as evenly as the puffin and the camera do. (At mix 1 it is the age itself.)
+    const b = S.bird, px = V.birdX + lerp(b.prevXOff, b.xOff, mix), a = Math.max(0, age - (1 - (mix >= 0 && mix <= 1 ? mix : 1)) * TUNE.step);
+    if (e.kind === 'pass') nodFxPass(e, a, camX, px);
+    else if (e.kind === 'shave') nodFxShave(e, a, camX, px, age);
+    else if (e.kind === 'dodge') nodFxDodge(e, a, camX, px, lerp(b.prevY, b.y, mix));
   }
   //</nod>
 
