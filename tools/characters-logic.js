@@ -1,5 +1,5 @@
 // The characters are cosmetic: the same seed and inputs end the same with them and with npcStep and npcReset emptied.
-// node npc-same.js <html>
+// node characters-logic.js <html>
 const fs = require('fs'), path = require('path');
 const TOOLS = process.env.TOOLS || __dirname, { load } = require(TOOLS + '/harness.js');
 const file = process.argv[2], src = fs.readFileSync(file, 'utf8');
@@ -32,3 +32,4 @@ for (const [seed, plain, calm] of [[7, true, false], [222, false, false], [31337
 fs.unlinkSync(tmp);
 if (!seenAll || !onAll) { ok = false; console.log('no characters were met or none scattered: the test proved nothing'); }
 console.log(ok ? 'PASS' : 'FAIL');
+process.exitCode = ok ? 0 : 1;

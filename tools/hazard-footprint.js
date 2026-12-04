@@ -222,7 +222,8 @@ if (process.env.QUICK) list = list.filter((m, i) => i % 3 === 0);
 if (process.env.ONLY) list = list.filter((m) => process.env.ONLY.split('|').some((t) => t && m.name.replace(/\s+/g, ' ').includes(t)));
 const LIB = `(() => {
   const lead = () => { for (const st of S.stacks) if (!st.threaded) return st; return null; };
-  window.moment = (m) => { k.hooks.calm = !!m.calm; const at = arrive(m.find, m.seed || 222, 45, 120); if (!at.found) return JSON.stringify([{ found: false }, '-', 0]);
+  window.moment = (m) => { k.hooks.calm = !!m.calm; if (k.ui4Sync) k.ui4Sync(true);   // (Pass 4's page-side switch follows the hook at once here: in the game it comes back on only with a change of screen, and the canvas's calls follow it)
+    const at = arrive(m.find, m.seed || 222, 45, 120); if (!at.found) return JSON.stringify([{ found: false }, '-', 0]);
     const set = m.set ? new Function('S', m.set) : () => {}; set(S); let n = 0, left = '-';
     const one = () => { tick(true); set(S); n++; };
     const clear = () => { S.aboard.length = 0; S.pickup = null; };                     // nothing may board while a mount is leaving: mount() wipes the leaving mount's record

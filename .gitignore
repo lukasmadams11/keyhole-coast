@@ -5,3 +5,7 @@ tools/old-keyhole-course/
 tools/prof-*
 .gate-*/
 .DS_Store
+# what the tools write when they are run as the README shows
+out/
+# left behind only if tools/characters-logic.js is stopped part way
+tools/.npc-none.html

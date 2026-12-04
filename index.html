@@ -583,6 +583,331 @@ button { font: inherit; color: inherit; }
   .winds i.spent::after { display: none; }
   .go, .forecast-bar i { transition: none; }
 }
+/* ---- Pass 4 (interface): how panels arrive and leave and how buttons and readouts answer. Nothing else. Every rule of
+   the pass sits under .stage.p4: the script puts that class on the stage only while motion is allowed and the pass is
+   switched on, so without it the page is exactly the page it was. A ghost (.p4-ghost) is a copy of something that has
+   just left, kept for a moment so that it can be drawn leaving: it takes no click and no focus, and none of its parts
+   moves on its own. ---- */
+/* the pass's shared vocabulary of motion, so that panels, buttons and readouts move as one hand: the house spring (a
+   quick rise that overshoots and settles; the ride chip and the postmark already use it), a soft landing with no overshoot,
+   a fall that gathers speed (for what leaves), and three lengths of time */
+.stage.p4 { --p4-spring: cubic-bezier(.3, 1.5, .5, 1); --p4-settle: cubic-bezier(.2, .8, .3, 1); --p4-fall: cubic-bezier(.5, 0, .9, .5); --p4-quick: .12s; --p4-beat: .22s; --p4-slow: .36s; }
+.p4-ghosts { position: absolute; inset: 0; pointer-events: none; }
+.p4-ghost { animation: none; }
+.p4-ghost, .p4-ghost * { pointer-events: none !important; }
+.p4-ghost *, .p4-ghost *::before, .p4-ghost *::after { animation: none !important; transition: none !important; }
+/*<panels-css>*/
+/* ---- panels (Pass 4). They are pieces of card on a table, and what leaves is a copy (a ghost) that tells the eye where
+   it went. A BUTTON IS NEVER CARRIED FURTHER THAN THE OLD PAGE CARRIED IT: a card brings its buttons in from at most
+   10 px, inside the old slide at every moment (10 px easing out over 0.22 s), at rest by 0.22 s and never past rest; the
+   title's buttons do not move at all. So the weight is found elsewhere: in how a card stops, in its hard shadow (which is
+   how this page says how high a thing stands: a key's shadow closes as it is pressed), and in the parts that hold no
+   button, which follow through. Everything here is transform (or the single properties translate and rotate) and
+   opacity, ends on the element's own style, and is never put on a button itself. ---- */
+/* THE FOOT, drawn only for a landing. A card's hard shadow is the card's own shape 6 px lower. ::after is an empty box of
+   that same shape carrying the same hard shadow (a shadow paints only outside its box: never on the card's face). Held as
+   far BELOW the card as the card is ABOVE its place, it lies where the shadow will rest, so the card comes down onto a
+   shadow that is already on the table, and the slab under it closes from 12 px to 6. Where it ends it lies exactly on
+   the real shadow, and is put out: at rest it is not drawn at all. */
+.stage.p4 .dock > .card::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 6px 0 var(--keyline); opacity: 0; pointer-events: none; }
+@keyframes p4-pan-on { from { opacity: 1; } }
+/* the shop, missions and best flights slide up like a drawer: the old 10 px, but most of it in the first three frames and
+   the last pixel slowly, as a heavy thing stops. A drawer is solid from its first frame: what it covers is a copy that
+   is leaving, and two half-seen panels would read as a smudge */
+.stage.p4 .dock > .card { animation: p4-pan-drawer .2s var(--p4-settle); }
+@keyframes p4-pan-drawer { from { transform: translateY(10px); } }
+/* ... and what lies loose in it follows through: the heading and the purse hang back as the drawer starts, carry on a
+   touch as it stops, and drop back (they hold no button) */
+.stage.p4 .dock > .card > .shop-head, .stage.p4 .dock > .card > .mis-head { animation: p4-pan-follow .34s; }
+@keyframes p4-pan-follow {
+  0% { transform: translateY(4px); animation-timing-function: cubic-bezier(.3, .4, .5, 1); }
+  55% { transform: translateY(-2px); animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+}
+/* the flight-over card is SET DOWN: it hangs 6 px above its place and drops, gathering speed, onto its shadow, in
+   0.12 s; nine tenths there after one frame and whole in 0.05 s. ITS BUTTONS DO NOT MOVE: the row that holds them is
+   held as far below the card as the card is above its place, at every moment (the same keyframes as the foot, the
+   same length and curve), so each button stands where it rests from the first frame, as on the title, and a click
+   that landed on a button in the old build lands on it now. */
+.stage.p4 .dock > #panel-over { animation: p4-pan-set .12s var(--p4-fall), p4-pan-show .05s var(--p4-settle); }
+.stage.p4 .dock > #panel-over::after { animation: p4-pan-foot .12s var(--p4-fall), p4-pan-on .12s step-end; }
+.stage.p4 .dock > #panel-over > .card-actions { animation: p4-pan-foot .12s var(--p4-fall); }
+@keyframes p4-pan-set { from { transform: translateY(-6px); } }
+@keyframes p4-pan-foot { from { transform: translateY(6px); } }
+@keyframes p4-pan-show { from { opacity: .6; } }
+/* when the drawer that lay over it goes back down the card is simply there again, whole: it comes up the last 3 px (the
+   old card's own way, and well inside it), not a landing */
+.stage.p4 .dock > #panel-over[data-p4-pan-from="drawer"] { animation: p4-pan-back var(--p4-beat) var(--p4-settle); }
+.stage.p4 .dock > #panel-over[data-p4-pan-from="drawer"] .postmark.stamp { animation: none; }     /* and its postmark is not brought down again, even if the card was left before it had landed */
+.stage.p4 .dock > #panel-over[data-p4-pan-from="drawer"]::after, .stage.p4 .dock > #panel-over[data-p4-pan-from="drawer"] > .card-actions { animation: none; }
+@keyframes p4-pan-back { from { transform: translateY(3px); } }
+/* the pause card is a quick stamp, brought down the same way, its two buttons standing still the same way: the player
+   has to read it now */
+.stage.p4 .dock > .card-pause { animation: p4-pan-pause .12s var(--p4-fall), p4-pan-show-b .04s linear; }
+.stage.p4 .dock > .card-pause::after { animation: p4-pan-foot-b .12s var(--p4-fall), p4-pan-on .12s step-end; }
+.stage.p4 .dock > .card-pause > .home-pair { animation: p4-pan-foot-b .12s var(--p4-fall); }
+@keyframes p4-pan-pause { from { transform: translateY(-4px); } }
+@keyframes p4-pan-foot-b { from { transform: translateY(4px); } }
+@keyframes p4-pan-show-b { from { opacity: .7; } }
+/* THE TITLE. Its buttons stand where they rest from the first frame (.launch, .mis-pair and .chips, which hold them, are
+   never moved). What arrives is what holds no button: the wordmark comes down, a touch past, and settles; its sentence is
+   written under it a beat later; and the notes under the buttons come up into line last, one after another (the reset
+   chip is a button: it is simply there) */
+.stage.p4 .dock > .title > .masthead { animation: p4-pan-drop .34s; }
+.stage.p4 .dock > .title > .masthead > .pitch { animation: p4-pan-up var(--p4-beat) var(--p4-settle) .13s backwards; }
+.stage.p4 .dock > .title > .launch > .chips > p.chip { animation: p4-pan-note var(--p4-beat) var(--p4-settle) .09s backwards; }
+.stage.p4 .dock > .title > .launch > .chips > p.chip:nth-child(2) { animation-delay: .12s; }
+.stage.p4 .dock > .title > .launch > .chips > p.chip:nth-child(3) { animation-delay: .15s; }
+.stage.p4 .dock > .title > .launch > .chips > p.chip:nth-child(n + 4) { animation-delay: .17s; }
+@keyframes p4-pan-note { from { opacity: .4; transform: translateY(4px); } }     /* a note is there from the first frame, faint and a little low: the reset chip never stands alone */
+@keyframes p4-pan-drop {
+  0% { opacity: .6; transform: translateY(-14px) rotate(1.4deg); animation-timing-function: cubic-bezier(.25, .6, .35, 1); }
+  15% { opacity: 1; }
+  54% { transform: translateY(2.5px) rotate(-.35deg); animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+}
+/* ... and when a drawer goes back down off the title it was there all along: only the wordmark eases back */
+.stage.p4 .dock > .title[data-p4-pan-from="drawer"] > .masthead { animation: p4-pan-back-a var(--p4-beat) var(--p4-settle); }
+.stage.p4 .dock > .title[data-p4-pan-from="drawer"] > .masthead > .pitch, .stage.p4 .dock > .title[data-p4-pan-from="drawer"] > .launch > .chips > p.chip { animation: none; }
+@keyframes p4-pan-back-a { from { transform: translateY(-4px); } }
+/* EXITS: the copy of a panel that has just left, moved as one piece (0.18 s at most; it only fades, falls, slides or
+   shrinks). Two strokes of the same length: the move gathers speed, the fade starts at once, so the copy never sits on
+   under what is arriving. 'under': tucked under the drawer coming up over it. 'down': the drawer going back down under
+   the card. 'left': left behind as a flight begins (the world is about to go that way). Nothing is drawn leaving when
+   the TITLE arrives: it has no card of its own, and a copy would lie straight under its lettering and buttons. */
+.stage.p4 .p4-ghost[data-p4-pan-out] { animation: p4-pan-under var(--p4-quick) var(--p4-fall) forwards, p4-pan-fade var(--p4-quick) var(--p4-settle) forwards; }
+.stage.p4 .p4-ghost[data-p4-pan-out="down"] { animation: p4-pan-down .14s var(--p4-fall) forwards, p4-pan-fade .14s linear forwards; }
+.stage.p4 .p4-ghost[data-p4-pan-out="left"] { animation: p4-pan-left .14s cubic-bezier(.3, 0, .7, .6) forwards, p4-pan-fade .14s var(--p4-settle) forwards; }
+@keyframes p4-pan-fade { to { opacity: 0; } }
+/* The ghosts' layer is taken out of the picture whenever it holds no copy. Left on the page empty (it covers the whole
+   interface, and is made the first time anything leaves), it changed how the readouts under it are put together in
+   flight, and with that the soft edge of a few of their pixels: at rest the page was no longer the old page. */
+.stage.p4 .p4-ghosts:empty { display: none; }
+@keyframes p4-pan-under { to { transform: scale(.97); } }
+@keyframes p4-pan-down { to { transform: translateY(18px); } }
+@keyframes p4-pan-left { to { transform: translateX(-40px); } }
+/* THE FLIGHT-OVER CARD, WRITTEN: while the card carries p4-pan-write each line waits its turn (--p4-pan-at, set by the
+   script from the rows that are on show) and is then written in from the left; a tag pops after the figure it belongs
+   to. Opacity and transform only: the layout is final from the first frame, and the buttons are never part of it. */
+.stage.p4 .dock > .card.p4-pan-write > p, .stage.p4 .dock > .card.p4-pan-write > .log > div { animation: p4-pan-line var(--p4-beat) var(--p4-settle) var(--p4-pan-at, 0s) backwards; }
+.stage.p4 .dock > .card.p4-pan-write .log .tag { animation: p4-pan-tag var(--p4-beat) var(--p4-spring) var(--p4-pan-at, 0s) backwards; }
+@keyframes p4-pan-line { from { opacity: 0; transform: translateX(-7px); } }
+@keyframes p4-pan-tag { from { opacity: 0; transform: scale(.5); } }
+/* the postmark is brought down on the card, between the rank and the log: it gathers speed, bites (a touch small, the
+   ink at its wettest, its turn finished by the blow) and eases off to its own pale print */
+.stage.p4 .dock > .card .postmark.stamp { animation: p4-pan-stamp .22s .16s backwards; }
+@keyframes p4-pan-stamp {
+  0% { opacity: 0; transform: rotate(5deg) scale(1.55); animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+  45% { opacity: .95; transform: rotate(11deg) scale(.95); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+}
+/* INSIDE THE PANELS. The shop: the words of its rows (and a wardrobe heading) are dealt in, top row first, when it opens
+   and when a tab is turned (a row shown again plays this by itself); the price buttons are there from the first frame
+   and do not move. The old turn of the whole list, which dimmed the buttons, stands down. */
+.stage.p4 .dock > .card-shop .shop-list.turn { animation: none; }
+.stage.p4 .dock > .card-shop .ware > :not(.buy) { animation: p4-pan-deal var(--p4-beat) var(--p4-settle) backwards; }
+.stage.p4 .dock > .card-shop .ware:not([hidden]) ~ .ware:not([hidden]) > :not(.buy) { animation-delay: .035s; }
+.stage.p4 .dock > .card-shop .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) > :not(.buy) { animation-delay: .07s; }
+.stage.p4 .dock > .card-shop .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) > :not(.buy) { animation-delay: .105s; }
+.stage.p4 .dock > .card-shop .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) ~ .ware:not([hidden]) > :not(.buy) { animation-delay: .14s; }
+@keyframes p4-pan-deal { from { opacity: 0; transform: translateX(8px); } }
+/* ... from the side the tab lies on: the rows of a tab to the LEFT of the one on show carry p4-pan-lhs (the script marks
+   them while they are out of sight) and are dealt in from the left when their tab is chosen (from 5 px, not 8: the list
+   clips at its left edge, 2 px from the words) */
+.stage.p4 .dock > .card-shop .shop-list > .ware.p4-pan-lhs > :not(.buy) { animation-name: p4-pan-deal-l; }
+@keyframes p4-pan-deal-l { from { opacity: 0; transform: translateX(-5px); } }
+/* a purchase: the new pip is set on the row from above and bites, as the postmark does */
+.stage.p4 .pips i.new { animation: p4-pan-pip .3s; }
+@keyframes p4-pan-pip {
+  0% { opacity: 0; transform: translateY(-6px) scale(1.7); animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+  40% { opacity: 1; transform: scale(.8); box-shadow: 0 0 0 5px rgba(242, 180, 65, .5); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+}
+/* missions: each row's words come up after the drawer, its reward pops like a tag, and its bar fills once the row is there */
+.stage.p4 .dock > .card-mis .mis > :not(.mis-pay) { animation: p4-pan-up var(--p4-beat) var(--p4-settle) backwards; }
+.stage.p4 .dock > .card-mis .mis:nth-child(2) > :not(.mis-pay) { animation-delay: .04s; }
+.stage.p4 .dock > .card-mis .mis:nth-child(n + 3) > :not(.mis-pay) { animation-delay: .08s; }
+.stage.p4 .dock > .card-mis .mis > .mis-pay { animation: p4-pan-tag var(--p4-beat) var(--p4-spring) .06s backwards; }
+.stage.p4 .dock > .card-mis .mis:nth-child(2) > .mis-pay { animation-delay: .1s; }
+.stage.p4 .dock > .card-mis .mis:nth-child(n + 3) > .mis-pay { animation-delay: .14s; }
+.stage.p4 .dock > .card-mis .mis-list.fill .mis-bar i { animation: mis-fill var(--p4-beat) var(--p4-settle) .06s backwards; }
+.stage.p4 .dock > .card-mis .mis-list.fill .mis + .mis .mis-bar i { animation-delay: .1s; }
+.stage.p4 .dock > .card-mis .mis-list.fill .mis + .mis + .mis .mis-bar i { animation-delay: .14s; }
+@keyframes p4-pan-up { from { opacity: 0; transform: translateY(5px); } }
+/* best flights: the rows come up in turn (--p4-pan-at is the row's turn), and this flight's row is marked out: its
+   metres are set down a size up, as the stamp is, and its tag pops after them */
+.stage.p4 .dock > .card-score .score-row > * { animation: p4-pan-up var(--p4-beat) var(--p4-settle) var(--p4-pan-at, 0s) backwards; }
+.stage.p4 .dock > .card-score .score-row:nth-child(2) { --p4-pan-at: .03s; }
+.stage.p4 .dock > .card-score .score-row:nth-child(3) { --p4-pan-at: .06s; }
+.stage.p4 .dock > .card-score .score-row:nth-child(4) { --p4-pan-at: .09s; }
+.stage.p4 .dock > .card-score .score-row:nth-child(n + 5) { --p4-pan-at: .12s; }
+.stage.p4 .dock > .card-score .score-list > .score-row.mine > .score-m { animation: p4-pan-mine .24s var(--p4-pan-at, 0s) backwards; transform-origin: 0 60%; }
+.stage.p4 .dock > .card-score .score-list > .score-row.mine > .tag { animation: p4-pan-tag var(--p4-beat) var(--p4-spring) calc(var(--p4-pan-at, 0s) + .04s) backwards; }
+@keyframes p4-pan-mine {
+  0% { opacity: 0; transform: scale(1.22); animation-timing-function: cubic-bezier(.4, 0, .8, .6); }
+  42% { opacity: 1; transform: scale(.96); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+}
+/*</panels-css>*/
+/*<controls-css>*/
+/* ---- the controls (Pass 4): buttons that answer like keys, and readouts that react. Every rule sits under .stage.p4 and
+   moves only transform (or the single properties translate and rotate), opacity, and on a button its shadow and colours;
+   nothing here holds a pose once it has played, so a screen at rest is the screen it was. ---- */
+/* BUTTONS. RULE 5c, THE OLD BOX: a key's own box moves exactly as it always did, at every moment: the same travel at
+   the same speed, down and up (Take off and its kind over .08 s; the small keys, the round ones and the prices at once),
+   and nothing else ever moves it. So a press lands or is lost exactly where and when it did before the pass. What is new
+   is drawn ROUND the box: under the pointer a taller shadow and a lighter face; pressed, its own darker shade; let go,
+   the shadow comes back up on a spring (--p4-ctl-up: the house spring's shape wound tighter, so that the key's foot goes
+   about a pixel past where it stands and settles) while the colours ease. What cannot be pressed (a price out of reach,
+   a full one, the tab already chosen) does not answer like a key. */
+.stage.p4 { --p4-ctl-down: cubic-bezier(.2, .8, .4, 1); }
+/* the cream keys' tints. In the light a cream key cannot get lighter, so under the pointer it warms (a fifth of the way to
+   buoy yellow) and pressed it warms further. In the dark the same key is navy, and yellow mixed into navy is olive: there
+   it is LIT under the pointer (a seventh of the way to the ink, which is the pale one in the dark) and goes down into its
+   own shade, as the orange keys do in either theme. So in the light and in the dark, rest, hover and press are one key in three lights. */
+.stage.p4 { --p4-ctl-lit: color-mix(in srgb, var(--paper) 80%, var(--buoy)); --p4-ctl-deep: color-mix(in srgb, var(--paper) 64%, var(--buoy)); --p4-ctl-chip: color-mix(in srgb, var(--paper) 60%, var(--buoy)); --p4-ctl-wash: color-mix(in srgb, var(--buoy) 22%, transparent); --p4-ctl-fill: color-mix(in srgb, var(--buoy) 55%, transparent); }
+:root[data-theme="dark"] .stage.p4 { --p4-ctl-lit: color-mix(in srgb, var(--paper) 86%, var(--ink)); --p4-ctl-deep: color-mix(in srgb, var(--paper) 78%, #000); --p4-ctl-chip: color-mix(in srgb, var(--paper) 78%, #000); --p4-ctl-wash: color-mix(in srgb, var(--ink) 12%, transparent); --p4-ctl-fill: color-mix(in srgb, var(--ink) 24%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .stage.p4 { --p4-ctl-lit: color-mix(in srgb, var(--paper) 86%, var(--ink)); --p4-ctl-deep: color-mix(in srgb, var(--paper) 78%, #000); --p4-ctl-chip: color-mix(in srgb, var(--paper) 78%, #000); --p4-ctl-wash: color-mix(in srgb, var(--ink) 12%, transparent); --p4-ctl-fill: color-mix(in srgb, var(--ink) 24%, transparent); }
+}
+.stage.p4 .go { --p4-ctl-up: cubic-bezier(.3, 2.1, .5, 1); }
+.stage.p4 .side { --p4-ctl-up: cubic-bezier(.08, 2.4, .4, 1); }     /* (the small keys' boxes come back at once, so their shadows start steeply: home within a frame, then a pixel past, then rest. This is the curve of a key let go where there is no mouse: a thumb. With a mouse, a key let go under the pointer takes its :hover rule's curve, and one let go away from the pointer the soft curve of the rule after those; a round key's mark springs on this curve everywhere) */
+.stage.p4 .tool, .stage.p4 .buy { --p4-ctl-up: cubic-bezier(.08, 3, .4, 1); }
+.stage.p4 .tab { --p4-ctl-up: cubic-bezier(.3, 2.2, .5, 1); }
+.stage.p4 .go { transition: transform .08s ease, box-shadow var(--p4-beat) var(--p4-ctl-up), background-color var(--p4-quick) ease-out; }     /* the box as it always moved: .08s ease */
+.stage.p4 .side, .stage.p4 .tool, .stage.p4 .buy[aria-disabled="false"] { transition: transform 0s, box-shadow var(--p4-beat) var(--p4-ctl-up), background-color var(--p4-quick) ease-out; }     /* the box as it always moved: at once */
+.stage.p4 .tab { transition: box-shadow var(--p4-quick) var(--p4-settle), background-color var(--p4-quick) ease-out, color var(--p4-quick) ease-out; }
+.stage.p4 .tab[aria-selected="true"] { transition: box-shadow var(--p4-beat) var(--p4-ctl-up), background-color var(--p4-quick) ease-out, color var(--p4-quick) ease-out; }     /* a tab just chosen: its shadow springs out from under it as its face fills */
+.stage.p4 .chip-reset { transition: background-color var(--p4-quick) ease-out, color var(--p4-quick) ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .stage.p4 .go:hover { box-shadow: 0 7px 0 var(--keyline); background-color: color-mix(in srgb, var(--beak) 88%, #fff); transition-timing-function: ease, cubic-bezier(.3, 1.8, .5, 1), ease-out; }
+  .stage.p4 .side:hover { box-shadow: 0 6px 0 var(--keyline); background-color: var(--p4-ctl-lit); transition-timing-function: ease, cubic-bezier(.3, 1.95, .5, 1), ease-out; }
+  .stage.p4 .tool:hover { box-shadow: 0 5px 0 var(--keyline); background-color: var(--p4-ctl-lit); transition-timing-function: ease, cubic-bezier(.3, 2.1, .5, 1), ease-out; }
+  .stage.p4 .buy[aria-disabled="false"]:hover { box-shadow: 0 5px 0 var(--keyline); transition-timing-function: ease, cubic-bezier(.3, 2.1, .5, 1), ease-out; }
+  .stage.p4 .buy[data-state="can"]:hover { background-color: color-mix(in srgb, var(--beak) 88%, #fff); }
+  .stage.p4 .buy[data-state="wear"]:hover { background-color: var(--p4-ctl-lit); }
+  .stage.p4 .buy[data-state="worn"]:hover { background-color: color-mix(in srgb, var(--buoy) 80%, #fff); }
+  .stage.p4 .tab[aria-selected="false"]:hover { color: var(--ink); border-color: var(--slate); background-color: var(--p4-ctl-wash); }
+  .stage.p4 .chip-reset:hover { background-color: var(--p4-ctl-lit); }
+  .stage.p4 .chip-reset.armed:hover { background-color: color-mix(in srgb, var(--beak) 88%, #fff); }
+}
+@media (hover: hover) and (pointer: fine) and (max-height: 400px) {     /* a phone on its side: Done sits on a shorter shadow there */
+  .stage.p4 .card-shop .go:hover:not(:active), .stage.p4 .card-mis .go:hover:not(:active), .stage.p4 .card-score .go:hover:not(:active) { box-shadow: 0 5px 0 var(--keyline); }
+}
+@media (hover: hover) and (pointer: fine) {     /* a pointer that only leaves a key lets its shadow down gently: the spring is for a key let go under the pointer. (A key let go by the keyboard, or after the pointer was dragged off it, comes home on this soft curve too: a style sheet cannot tell those from a pointer leaving. Leaving the focused key out of this rule would give the keyboard its spring back, and bring the dip back to Fly again, Take off and a drawer's opener, which hold the keyboard's focus whenever the game is flown with Space.) */
+  .stage.p4 .go:not(:hover):not(:active), .stage.p4 .side:not(:hover):not(:active), .stage.p4 .tool:not(:hover):not(:active), .stage.p4 .buy[aria-disabled="false"]:not(:hover):not(:active) { transition-timing-function: ease, var(--p4-settle), ease-out; }
+}
+.stage.p4 .go:active { box-shadow: 0 1px 0 var(--keyline); transition: transform .08s ease, box-shadow .08s ease, background-color .05s ease-out; }     /* down as it always went, shadow and all */
+.stage.p4 .side:active, .stage.p4 .tool:active, .stage.p4 .buy[aria-disabled="false"]:active { box-shadow: 0 1px 0 var(--keyline); transition: transform 0s, box-shadow 0s, background-color .05s ease-out; }
+.stage.p4 .go:active, .stage.p4 .buy[data-state="can"]:active { background-color: color-mix(in srgb, var(--beak) 90%, var(--keyline)); }     /* down in its own shade */
+.stage.p4 .side:active, .stage.p4 .tool:active, .stage.p4 .buy[data-state="wear"]:active { background-color: var(--p4-ctl-deep); }
+.stage.p4 .buy[data-state="worn"]:active { background-color: color-mix(in srgb, var(--buoy) 90%, var(--keyline)); }
+.stage.p4 .tab[aria-selected="false"]:active { color: var(--ink); border-color: var(--keyline); background-color: var(--p4-ctl-fill); transition-duration: .05s; }     /* a tab does not travel: it fills */
+.stage.p4 .chip-reset:active { background-color: var(--p4-ctl-chip); transition-duration: .05s; }
+.stage.p4 .chip-reset.armed:active { background-color: color-mix(in srgb, var(--beak) 88%, var(--keyline)); }
+.stage.p4 .chip-reset.armed { animation: p4-ctl-arm .3s var(--p4-settle); }     /* the first press is answered: a ring goes out from the chip as it turns to its warning (its own box does not move) */
+@keyframes p4-ctl-arm { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--beak) 75%, transparent); } 100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--beak) 0%, transparent); } }
+.stage.p4 .buy.sold[aria-disabled="false"] { animation: sold .3s ease-out, p4-ctl-sold .34s var(--p4-settle); }     /* a price paid: the key pops as it always did (the old `sold`, untouched), and its shadow kicks up past its height and settles */
+@keyframes p4-ctl-sold { 0% { box-shadow: 0 1px 0 var(--keyline); } 40% { box-shadow: 0 6px 0 var(--keyline); } 72% { box-shadow: 0 2px 0 var(--keyline); } }
+.stage.p4 .buy.nope { animation: nope .32s ease-out, p4-ctl-nope .32s ease-out; }     /* out of reach: the key shakes its head as it always did (the old `nope`, untouched), and its dashed rim and its figure go beak orange while it does */
+@keyframes p4-ctl-nope { 0%, 55% { border-color: var(--beak); color: var(--beak); } }
+/* a round button's mark is pushed in with its key and springs back out as the key is let go, on the key's own curve: so
+   the mark a press has just changed (pause to play, sound on to off) is the one seen springing. It is a TRANSITION, which
+   only a press can start: nothing plays when the page loads, or when the pause key appears (it is whole from its first frame). */
+.stage.p4 .tool svg { transition: transform var(--p4-beat) var(--p4-ctl-up); }
+.stage.p4 .tool:active svg { transform: scale(.84) rotate(-6deg); transition-duration: .05s; transition-timing-function: var(--p4-ctl-down); }
+
+/* THE READOUTS IN FLIGHT. Each reaction stays within 8 px of its readout, is over in under half a second, plays once, and
+   starts from a class or attribute the game sets as it writes the page (or one hudFx4 sets at that same moment). */
+/* arriving: the rows of the top-left block drop into place one after another as a flight begins. A row's arrival is
+   kept in the list of every reaction it has, so that a reaction never plays the arrival again. */
+.stage.p4 .mid > * { --p4-ctl-arrive: p4-ctl-in .24s var(--p4-settle) var(--p4-ctl-row, 0s) backwards; }
+.stage.p4 .mid > :nth-child(2) { --p4-ctl-row: .03s; }
+.stage.p4 .mid > :nth-child(3) { --p4-ctl-row: .06s; }
+.stage.p4 .mid > :nth-child(4) { --p4-ctl-row: .09s; }
+.stage.p4 .mid > :nth-child(5) { --p4-ctl-row: .12s; }
+.stage.p4 .mid > :nth-child(6) { --p4-ctl-row: .15s; }
+.stage.p4[data-mode="flight"] .mid > * { animation: var(--p4-ctl-arrive); }
+@keyframes p4-ctl-in { 0% { translate: 0 -8px; opacity: 0; animation-timing-function: var(--p4-fall); } 45% { opacity: 1; } 60% { translate: 0 1.5px; } 100% { translate: 0 0; opacity: 1; } }
+/* the distance arrives as the other rows do, and ONLY arrives. The game leaves `bump` or `jackpot` on it from the flight
+   before, so as the readouts are shown again those would play too (the old page replays its bump there), and their
+   follow-through with them: a reaction to nothing. So the distance's arrival is the same .24 s drop, then HOLDS rest for
+   as long as the longest of them lasts (.44 s in all), and it stands LAST in every list below: while it runs it owns
+   transform, translate and rotate, and what the last flight left cannot be seen. Once it has ended it is never played
+   again by a reaction (it stays in the list by name), and every reaction shows whole. */
+.stage.p4 .mid > .score { --p4-ctl-arrive: p4-ctl-in-top .44s var(--p4-settle) backwards; }
+@keyframes p4-ctl-in-top { 0% { translate: 0 -8px; rotate: 0deg; transform: none; opacity: 0; animation-timing-function: var(--p4-fall); } 24.5% { opacity: 1; } 32.7% { translate: 0 1.5px; } 54.5% { translate: 0 0; } 100% { translate: 0 0; rotate: 0deg; transform: none; opacity: 1; } }
+/* the distance. What it always did (bump, jackpot, thud) is kept as it was; each gains its follow-through on translate
+   and rotate, which add to it: a bump lands a little low and comes back, the 250 m mark lands with a wobble, a hit
+   bounces as it rattles, and a new best hops. */
+.stage.p4 .score.best { animation: p4-ctl-best .44s var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.bump { animation: bump .22s ease-out, p4-ctl-dip var(--p4-slow) var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.jackpot { animation: jackpot .42s ease-out, p4-ctl-wob .44s var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.thud { animation: thud .32s ease-out, p4-ctl-knock .42s var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.best.bump { animation: bump .22s ease-out, p4-ctl-dip var(--p4-slow) var(--p4-settle), p4-ctl-best .44s var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.best.jackpot { animation: jackpot .42s ease-out, p4-ctl-wob .44s var(--p4-settle), p4-ctl-best .44s var(--p4-settle), var(--p4-ctl-arrive); }
+.stage.p4 .score.best.thud { animation: thud .32s ease-out, p4-ctl-knock .42s var(--p4-settle), p4-ctl-best .44s var(--p4-settle), var(--p4-ctl-arrive); }
+@keyframes p4-ctl-dip { 0% { translate: 0 0; animation-timing-function: var(--p4-fall); } 60% { translate: 0 2.5px; } 100% { translate: 0 0; } }
+@keyframes p4-ctl-wob { 0%, 8% { rotate: 0deg; translate: 0 0; } 24% { rotate: -3deg; } 48% { rotate: 2deg; } 72% { rotate: -1deg; translate: 0 2px; } 100% { rotate: 0deg; translate: 0 0; } }
+@keyframes p4-ctl-knock { 0% { translate: 0 0; } 18% { translate: 0 4px; } 48% { translate: 0 -2px; } 76% { translate: 0 1px; } 100% { translate: 0 0; } }
+@keyframes p4-ctl-best { 0% { translate: 0 0; } 28% { translate: 0 -6px; } 62% { translate: 0 1.5px; } 100% { translate: 0 0; } }
+.stage.p4 .score.best + .hud-best { animation: var(--p4-ctl-arrive), p4-ctl-beaten var(--p4-slow) var(--p4-settle); }     /* the old mark, beaten: it takes the knock */
+@keyframes p4-ctl-beaten { 0% { translate: 0 0; rotate: 0deg; } 25% { translate: 3px 2px; rotate: 2deg; } 60% { translate: -1px 0; rotate: -1deg; } 100% { translate: 0 0; rotate: 0deg; } }
+/* the fish counter: the pill pops and settles a little under its size, and the little fish flicks its tail */
+.stage.p4 .foam[data-tick="0"] { animation: var(--p4-ctl-arrive), p4-ctl-fish-0 .3s var(--p4-settle); }
+.stage.p4 .foam[data-tick="1"] { animation: var(--p4-ctl-arrive), p4-ctl-fish-1 .3s var(--p4-settle); }
+@keyframes p4-ctl-fish-0 { 0% { transform: scale(1.16); background-color: var(--buoy); } 45% { transform: scale(.96); } 75% { transform: scale(1.015); } 100% { transform: none; } }
+@keyframes p4-ctl-fish-1 { 0% { transform: scale(1.16); background-color: var(--buoy); } 45% { transform: scale(.96); } 75% { transform: scale(1.015); } 100% { transform: none; } }
+.stage.p4 .foam[data-tick="0"] svg { animation: p4-ctl-flick-0 .3s var(--p4-settle); }
+.stage.p4 .foam[data-tick="1"] svg { animation: p4-ctl-flick-1 .3s var(--p4-settle); }
+@keyframes p4-ctl-flick-0 { 0% { transform: rotate(-24deg) translateY(-2px); } 40% { transform: rotate(12deg); } 72% { transform: rotate(-4deg); } 100% { transform: none; } }
+@keyframes p4-ctl-flick-1 { 0% { transform: rotate(-24deg) translateY(-2px); } 40% { transform: rotate(12deg); } 72% { transform: rotate(-4deg); } 100% { transform: none; } }
+/* the beak: a dot fills with a pop (hudFx4 gives each new dot its turn when several fill at once: until its turn a dot
+   shows empty, as the first frame says); on a beakful the tag lands from below with a twist, over what it always did */
+.stage.p4 .catch i.on { animation: p4-ctl-dot .24s var(--p4-settle) var(--p4-ctl-dot, 0s) backwards; }
+@keyframes p4-ctl-dot { 0% { transform: none; background-color: rgba(255, 244, 220, .28); } 12% { transform: scale(1.75); background-color: var(--buoy); } 58% { transform: scale(.88); } 100% { transform: none; } }
+.stage.p4 .catch.full b { animation: full 1s ease-out, p4-ctl-tag .3s var(--p4-spring); }
+@keyframes p4-ctl-tag { 0% { translate: 0 6px; } 30% { rotate: -2.5deg; } }
+/* second winds and oilskin drops: the one spent twangs as its colour blows away, and the chip takes the gust */
+.stage.p4 .winds i.spent { animation: p4-ctl-twang var(--p4-slow) var(--p4-settle); }
+@keyframes p4-ctl-twang { 0% { rotate: 38deg; } 30% { rotate: -16deg; } 60% { rotate: 7deg; } 82% { rotate: -2deg; } 100% { rotate: 0deg; } }
+.stage.p4 .winds[data-p4-ctl-gust="0"] { animation: var(--p4-ctl-arrive), p4-ctl-gust-0 .32s var(--p4-settle); }
+.stage.p4 .winds[data-p4-ctl-gust="1"] { animation: var(--p4-ctl-arrive), p4-ctl-gust-1 .32s var(--p4-settle); }
+@keyframes p4-ctl-gust-0 { 0% { transform: none; } 22% { transform: translateX(5px) rotate(2deg); } 56% { transform: translateX(-2px) rotate(-1deg); } 100% { transform: none; } }
+@keyframes p4-ctl-gust-1 { 0% { transform: none; } 22% { transform: translateX(5px) rotate(2deg); } 56% { transform: translateX(-2px) rotate(-1deg); } 100% { transform: none; } }
+/* the streak meter: a nudge when it grows, a shake as it drains when the streak is lost, and the x2 tag springs in as a
+   gale streak lights (hudFx4 says which way the meter went) */
+.stage.p4 .streak[data-p4-ctl-m="u0"] .streak-bar { animation: p4-ctl-up-0 var(--p4-beat) var(--p4-spring); }
+.stage.p4 .streak[data-p4-ctl-m="u1"] .streak-bar { animation: p4-ctl-up-1 var(--p4-beat) var(--p4-spring); }
+.stage.p4 .streak[data-p4-ctl-m="d0"] .streak-bar { animation: p4-ctl-lost-0 .32s var(--p4-settle); }
+.stage.p4 .streak[data-p4-ctl-m="d1"] .streak-bar { animation: p4-ctl-lost-1 .32s var(--p4-settle); }
+@keyframes p4-ctl-up-0 { 0% { transform: scale(1.05, 1.6); } }
+@keyframes p4-ctl-up-1 { 0% { transform: scale(1.05, 1.6); } }
+@keyframes p4-ctl-lost-0 { 0% { transform: none; } 18% { transform: translate(-4px, 1px); } 44% { transform: translate(3px, 0); } 70% { transform: translate(-1.5px, 0); } 100% { transform: none; } }
+@keyframes p4-ctl-lost-1 { 0% { transform: none; } 18% { transform: translate(-4px, 1px); } 44% { transform: translate(3px, 0); } 70% { transform: translate(-1.5px, 0); } 100% { transform: none; } }
+.stage.p4 .streak b { animation: p4-ctl-x2 var(--p4-beat) var(--p4-spring); }
+.stage.p4 .streak[data-p4-ctl-m="a"] .streak-bar { animation: p4-ctl-aside var(--p4-beat) var(--p4-settle); }
+.stage.p4 .streak[data-p4-ctl-m="b"] .streak-bar { animation: p4-ctl-back var(--p4-beat) var(--p4-settle); }
+@keyframes p4-ctl-aside { 0% { translate: -7px 0; } }
+@keyframes p4-ctl-back { 0% { translate: 7px 0; } }
+@keyframes p4-ctl-x2 { 0% { transform: scale(.5) rotate(-18deg); opacity: 0; } 40% { opacity: 1; } }
+/* the squall marker and the ride chip: each is slapped on. The ride chip is drawn leaving (a copy, made by hudFx4 while
+   the chip is still on show: it goes back up under the buttons, and never grows). The squall marker gets no exit: the
+   streak meter shares its row and stands in its place the moment it goes, so a copy fading there would smudge the meter.
+   Instead the METER answers: as the marker comes it is pushed aside, and as the marker goes it comes back, and each time
+   its bar settles into its new place from 7 px on the side it came from (hudFx4 says which, and says nothing while a
+   gale streak is lit: the meter is beating then, and the beat and the push together would pass 8 px). */
+.stage.p4 .squall-chip { animation: p4-ctl-squall var(--p4-beat) var(--p4-spring); }
+@keyframes p4-ctl-squall { 0% { transform: translateY(-6px) scale(.5) rotate(-10deg); opacity: 0; } 40% { opacity: 1; } }
+.stage.p4 .ride { animation: p4-ctl-ride var(--p4-beat) var(--p4-spring); }
+@keyframes p4-ctl-ride { 0% { transform: translateY(-8px) scale(.5) rotate(4deg); opacity: 0; } 40% { opacity: 1; } }
+.stage.p4 .ride.low { animation: p4-ctl-low .34s var(--p4-settle); }     /* nearly spent: one shake as its bar starts to blink */
+@keyframes p4-ctl-low { 0% { translate: 0 0; rotate: 0deg; } 20% { translate: -3px 0; rotate: -2deg; } 45% { translate: 3px 0; rotate: 2deg; } 70% { translate: -2px 0; rotate: -1deg; } 100% { translate: 0 0; rotate: 0deg; } }
+.stage.p4 .ride.p4-ghost[data-ghost="ride"] { animation: p4-ctl-ride-off .18s var(--p4-fall) forwards, p4-ctl-fade .18s var(--p4-settle) forwards; }
+@keyframes p4-ctl-ride-off { 100% { transform: translateY(-8px) scale(.7); } }
+@keyframes p4-ctl-fade { to { opacity: 0; } }
+/* the notice on the water. Its own animation is kept whole (it fades the notice in and out, and its fill is what keeps a
+   notice from showing again should the timer that hides it run late); over it, the plate bobs up onto the water like a
+   float and settles, and at the end it sinks as it fades. */
+.stage.p4 .banner.show { animation: banner 2.8s ease both, p4-ctl-note-in var(--p4-slow) var(--p4-settle), p4-ctl-note-out .24s var(--p4-fall) 2.56s; }
+@keyframes p4-ctl-note-in { 0% { opacity: 0; transform: translate(-50%, calc(50% + 8px)) scale(.92); } 48% { opacity: 1; transform: translate(-50%, calc(50% - 3px)) scale(1.03); } 78% { transform: translate(-50%, calc(50% + 1px)) scale(.995); } 100% { opacity: 1; transform: translate(-50%, 50%); } }
+@keyframes p4-ctl-note-out { 0% { transform: translate(-50%, 50%); } 100% { transform: translate(-50%, calc(50% + 8px)) scale(.95); } }
+/*</controls-css>*/
 </style>
 
 <main class="stage" id="stage" data-mode="ready">
@@ -2405,7 +2730,7 @@ button { font: inherit; color: inherit; }
     tumble: { phase: 0, skips: 0, vb: 0, t: 0, T: 0, v0: 0, low: 1, age: 0, hitDist: 0, fx0: 0, fx1: 0, restAt: -9 },   // the crash: 0 in the air between skips, 1 ploughing a furrow; the furrow's ends, for its painter
     missionsOpen: false,                                             // the missions panel is up
   };
-  const hooks = { manual: false, calm: false, beat: null, plain2: false, plain3: false, off3: '' };          // for playtests: step by hand; force the calm path; stand in for the music's clock
+  const hooks = { manual: false, calm: false, beat: null, plain2: false, plain3: false, off3: '', plain4: false };          // for playtests: step by hand; force the calm path; stand in for the music's clock
   hooks.bare = false;                                                // and: no ride bubbles and no tailwind launch, so only the plain course is flown
   hooks.missions = null;                                             // and: stand in for the missions, so their screens can be looked at alone
   const missionsView = () => (hooks.missions ? hooks.missions() : typeof Missions !== 'undefined' ? Missions.view() : null);   // the only way the screens read missions
@@ -3680,6 +4005,7 @@ button { font: inherit; color: inherit; }
     el.foamN.textContent = String(S.foam);
     el.foam.setAttribute('aria-label', 'Fish caught: ' + S.foam);
     if (bump && !reduceMotion.matches) el.foam.dataset.tick = String(foamTick ^= 1); else delete el.foam.dataset.tick;
+    if (ui4Sync()) hudFx4('fish', !!bump);
   }
   function setRide() {                                // the chip for a ride in use; it writes to the page only when what it shows has changed
     const ride = S.mode === 'playing' ? S.ride : null, kind = ride ? ride.kind : '';
@@ -3687,6 +4013,7 @@ button { font: inherit; color: inherit; }
     const under = S.mode === 'playing' && V.birdX * V.scale < 236 && S.bird.y * V.scale < 168;
     if (under !== underShown) { underShown = under; stage.classList.toggle('peek', under); }
     if (kind !== rideShown) {
+      if (ui4Sync()) hudFx4('ride', kind, rideShown);
       rideShown = kind; rideFill = -1;
       el.rideChip.hidden = !ride;
       if (ride) el.rideName.textContent = RIDES[kind].name;
@@ -4092,12 +4419,13 @@ button { font: inherit; color: inherit; }
   function paintHeat() {                              // the meter and the squall marker; they write to the page only when what they show has changed
     const pct = Math.round(clamp(S.streak, 0, 1) * 25) * 4, lit = S.gale > 0, chip = S.squallOn;
     if (pct !== Wild.shown) {
+      if (ui4Sync()) hudFx4('streak', pct, Wild.shown);
       Wild.shown = pct;
       el.streakBar.style.width = pct + '%';
       el.streak.setAttribute('aria-label', lit ? 'Gale streak: fish pay double' : 'Streak: ' + pct + ' percent');
     }
-    if (lit !== Wild.lit) { Wild.lit = lit; el.streak.classList.toggle('lit', lit); el.streakX.hidden = !lit; }
-    if (chip !== Wild.chip) { Wild.chip = chip; el.squallChip.hidden = !chip; if (chip) el.squallX.textContent = 'x' + S.fx.squallPay; }   // the marker shows what this squall really pays
+    if (lit !== Wild.lit) { Wild.lit = lit; if (ui4Sync()) hudFx4('gale', lit); el.streak.classList.toggle('lit', lit); el.streakX.hidden = !lit; }
+    if (chip !== Wild.chip) { Wild.chip = chip; if (ui4Sync()) hudFx4('squall', chip); el.squallChip.hidden = !chip; if (chip) el.squallX.textContent = 'x' + S.fx.squallPay; }   // the marker shows what this squall really pays
   }
   function wildTick(dt) {                             // once a step while flying, after everything that can end the flight
     const b = S.bird, wx = S.camX + V.birdX, calm = reduceMotion.matches, ride = S.ride;
@@ -8009,6 +8337,7 @@ button { font: inherit; color: inherit; }
     npcPaint(camX, t, 0);                             // characters on the water, behind the play
     paintGoneUnder(mix);                              // a leaving mount goes behind the flocks: it never covers a hazard
     toldPaint(camX, mix);                             // and so does everything Pass 2 draws in the air
+    if (callsFxOn && ui4On && fx4()) { callsFxNote(); if (S.pops.length) { g.save(); callsFxUnder(camX, mix); g.restore(); } }   // Pass 4, the floating calls: under the flocks, the puffin and the sea in front, so a call never covers a hazard (and only while the page's own side of the pass is on)
     paintStacks(camX, t);
     paintFoam(camX, t);
     paintSight(camX);
@@ -8044,24 +8373,447 @@ button { font: inherit; color: inherit; }
       for (const s of S.streaks) { g.moveTo(s.x, s.y); g.lineTo(s.x + s.len, s.y); }
       g.stroke(); g.globalAlpha = 1;
     }
-    if (S.pops.length) {
-      g.font = '400 20px Caprasimo, "Cooper Black", Georgia, serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      for (const p of S.pops) {
-        const k = p.age / (p.life || 0.8), y = p.y - 34 * (1 - (1 - k) * (1 - k));
-        const s = (p.s || 1) * (reduceMotion.matches ? 1 : 1 + 0.35 * Math.max(0, 1 - p.age / 0.1));        // each call lands a third bigger, then settles
-        const half = p.gold ? g.measureText(p.text).width * s / 2 + 6 : -1e5, x = clamp(p.x - camX, half, V.W - half);   // the big calls stay on the screen
-        g.globalAlpha = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
-        g.save(); g.translate(x, y); g.scale(s, s);
-        g.lineWidth = 5; g.strokeStyle = '#0F2438'; g.strokeText(p.text, 0, 0);
-        g.fillStyle = p.gold ? GOLD : '#FFF4DC'; g.fillText(p.text, 0, 0);
-        g.restore();
-      }
-      g.globalAlpha = 1;
-    }
+    if (S.pops.length) { if (callsFxOn && ui4On && fx4()) popsWake(); else popsOld(camX); }   // the floating calls' old place in the frame (Pass 4 draws them earlier, under the flocks)
     if (S.mist > 0) { g.globalAlpha = smooth(S.mist); g.fillStyle = P.cloud; g.fillRect(-12, -12, W + 24, H + 24); g.globalAlpha = 1; }
     if (S.flash > 0 && !reduceMotion.matches) { if (hooks.plain2) flashOld(W, H); else flashPaint(W, H, mix); }
   }
+
+  /* ---------- Pass 4 (interface): how the page's panels, buttons and readouts move, and the floating calls. Presentation
+     only. THE RULES: nothing here changes WHEN anything works. A panel is shown and hidden at the very moment it always
+     was, a button answers from its first frame, nothing waits for an animation, and the keyboard's focus goes where it
+     always went. Read the game's state; write only classes, attributes and custom properties of nodes on the page, and
+     state of your own declared between your markers. No Math.random. Every style rule of the pass sits under .stage.p4,
+     which is on the stage only while fx4() holds: under reduced motion or hooks.plain4 the page and the canvas are
+     exactly what they were before the pass. ---------- */
+  const fx4 = () => !hooks.plain4 && !reduceMotion.matches;      // is Pass 4 on at all?
+  let ui4On = false, ui4Layer = null, ui4N = 0, ui4Seen = false, ui4Back = false;
+  // Keeps the stage's class in step with the switch, and answers whether the pass is on (the class is on the stage).
+  // The pass goes OFF the moment it is asked. It comes ON at once only the first time (the page is loading); after
+  // that only when `late` says it may: syncUI says so when a panel or the stage's mode is about to change and no flight
+  // is on show. So a pass that comes back in mid session (reduced motion switched off with the game open) arrives with
+  // the next screen, and nothing that is already on show plays its arrival again.
+  function ui4Sync(late) {
+    const on = fx4();
+    if (on !== ui4On && !(on && ui4Seen && !late)) {
+      ui4On = on; stage.classList.toggle('p4', on);
+      if (!on) {
+        if (ui4Layer) { ui4Layer.remove(); ui4Layer = null; }
+        if (S.mode === 'over' && S.overShown) { el.overBank.counting = (el.overBank.counting | 0) + 1; el.overBank.textContent = String(bank()); }   // a count the pass began on the card's bank gives way to the true figure
+      }
+    }
+    ui4Seen = true;
+    return ui4On;
+  }
+  // does this turn of syncUI change what is on show? (asked only while the pass is waiting to come back on)
+  const ui4Changes = (startOff, overOff, mode) => stage.dataset.mode !== mode || !!el.start.hidden !== startOff || !!el.over.hidden !== overOff || !!el.shop.hidden === !!S.shopOpen || !!el.mis.hidden === !!S.missionsOpen || !!el.scores.hidden === !!S.scoresOpen || !!el.pause.hidden === !!S.paused;
+  // the setting changing with the game open: heard on a query of the pass's own (the game reads its own query in every
+  // frame, and Chromium never sends the change event to a query that was read before the browser's own look at it)
+  const ui4Query = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (ui4Query && ui4Query.addEventListener) ui4Query.addEventListener('change', () => { ui4Sync(); });
+  // A GHOST: a copy of something that is about to leave the page (a panel, a chip), put exactly where it stands, so that it
+  // can be DRAWN leaving while the real one is hidden at once, as it always was. Call it while `node` is still on show.
+  // The copy takes no click and no focus, is hidden from screen readers, carries no id of the page's, and none of its
+  // parts animates: the style sheet moves the copy as one piece (.p4-ghost, with data-ghost="<the id it was copied from>").
+  // It is taken off the page when its own animation ends, or after `life` ms (350 when not given, 400 at most), whichever
+  // comes first. Never the pause card (a flight is about to go on under it: nothing may linger over the play), and while
+  // a flight is on nothing bigger than a chip except the title and the flight-over card, which leave as a flight begins.
+  function uiGhost(node, life) {
+    if (!ui4On || ui4Back || !node || node.hidden || node === el.pause || !window.getComputedStyle) return null;   // (ui4Back: the turn that brings the pass back on draws nothing leaving: what is on show has only just taken up the pass's rules)
+    const dock = el.start.parentNode, ui = dock.parentNode, cs = window.getComputedStyle(node);
+    const drawn = [cs.transform, cs.translate, cs.rotate, cs.scale, cs.opacity, cs.transformOrigin];   // how it is drawn at this moment (it can be left while it is still arriving): its copy starts from there
+    // where it RESTS, to the fraction of a pixel: measured for a moment with nothing moving it. It is about to be hidden,
+    // and its own style attribute is put back at once, so nothing of this is ever drawn.
+    const own = node.getAttribute('style'), ns = node.style;
+    ns.animation = 'none'; ns.transition = 'none'; ns.transform = 'none'; ns.translate = 'none'; ns.rotate = 'none'; ns.scale = 'none';
+    const box = node.getBoundingClientRect(), home = ui.getBoundingClientRect(), w = box.width, h = box.height;
+    if (own === null) { node.getAttribute('style'); node.removeAttribute('style'); } else node.setAttribute('style', own);   // (read first: an attribute the browser has not yet written out from the declarations is not found by removeAttribute, and would be left behind empty)
+    if (!(w > 0 && h > 0)) return null;
+    if (S.mode === 'playing' && node !== el.start && node !== el.over && (w > 220 || h > 64)) return null;
+    const x = box.left - home.left - ui.clientLeft, y = box.top - home.top - ui.clientTop;
+    if (!ui4Layer) {
+      ui4Layer = document.createElement('div'); ui4Layer.className = 'p4-ghosts'; ui4Layer.setAttribute('aria-hidden', 'true'); ui4Layer.inert = true;
+      ui.insertBefore(ui4Layer, dock);                // after the readouts and before the panels: a panel arriving lands on top of the one leaving
+    }
+    const gh = node.cloneNode(true), n = ++ui4N, from = node.querySelectorAll('[id]'), to = gh.querySelectorAll('[id]');
+    for (let i = 0; i < to.length; i++) {             // what the style sheet gives a part by its id is written onto the copy, and the id is changed
+      if (node === el.over) {                        // the one panel whose parts the style sheet styles by id (#over-score in a long flight, #over-interest)
+        const c = window.getComputedStyle(from[i]), st = to[i].style;
+        st.fontSize = c.fontSize; st.display = c.display; st.width = c.width; st.whiteSpace = c.whiteSpace;
+        st.marginTop = c.marginTop; st.marginRight = c.marginRight; st.marginBottom = c.marginBottom; st.marginLeft = c.marginLeft;
+      }
+      to[i].id = to[i].id + '-g' + n;
+    }
+    for (const r of gh.querySelectorAll('[href^="#"]')) r.setAttribute('href', r.getAttribute('href') + '-g' + n);
+    for (const b of gh.querySelectorAll('button, [tabindex], a[href], input, select, textarea, ul, ol')) b.setAttribute('tabindex', '-1');   // the layer is inert; where a browser does not know `inert`, the Tab key still passes the copy by
+    gh.removeAttribute('id'); gh.removeAttribute('aria-labelledby'); gh.removeAttribute('hidden');
+    gh.classList.add('p4-ghost'); gh.setAttribute('data-ghost', node.id || ''); gh.setAttribute('aria-hidden', 'true');
+    const gs = gh.style;
+    gs.position = 'absolute'; gs.left = x + 'px'; gs.top = y + 'px'; gs.width = w + 'px'; gs.height = h + 'px'; gs.margin = '0'; gs.maxWidth = 'none'; gs.maxHeight = 'none';
+    if (drawn[0] !== 'none' || (drawn[1] && drawn[1] !== 'none') || (drawn[2] && drawn[2] !== 'none') || (drawn[3] && drawn[3] !== 'none')) {   // caught in mid move: the copy takes it up where the thing was
+      gs.transformOrigin = drawn[5]; gs.transform = drawn[0];
+      if (drawn[1]) gs.translate = drawn[1]; if (drawn[2]) gs.rotate = drawn[2]; if (drawn[3]) gs.scale = drawn[3];
+    }
+    if (drawn[4] !== '1') gs.opacity = drawn[4];
+    const cv0 = node.querySelectorAll('canvas'), sc0 = node.querySelectorAll('ul, ol');
+    ui4Layer.appendChild(gh);
+    const cv1 = gh.querySelectorAll('canvas'), sc1 = gh.querySelectorAll('ul, ol');
+    for (let i = 0; i < cv1.length; i++) { try { cv1[i].getContext('2d').drawImage(cv0[i], 0, 0); } catch (err) { /* a blank window, then */ } }
+    for (let i = 0; i < sc1.length; i++) if (sc0[i].scrollTop) sc1[i].scrollTop = sc0[i].scrollTop;
+    let gone = false;
+    const off = () => { if (gone) return; gone = true; gh.remove(); if (ui4Layer && !ui4Layer.firstChild) { ui4Layer.remove(); ui4Layer = null; } };   // and the layer with its last copy: at rest the page is the old page, node for node
+    gh.addEventListener('animationend', (e) => { if (e.target === gh) off(); });
+    setTimeout(off, clamp(life || 350, 50, 400));
+    return gh;
+  }
+  // syncUI asks, BEFORE it writes anything, which panels are about to leave and which to arrive; the ones leaving are told
+  // at once (they are still on show, and the stage still says the old mode), the ones arriving once everything is written.
+  const ui4Names = ['start', 'over', 'shop', 'mis', 'scores', 'pause'], ui4Nodes = [], ui4Offs = [false, false, false, false, false, false], ui4T = { inn: -1, out: -1 };
+  function ui4Turn(startOff, overOff) {
+    if (!ui4Nodes.length) ui4Nodes.push(el.start, el.over, el.shop, el.mis, el.scores, el.pause);
+    const offs = ui4Offs, T = ui4T;
+    offs[0] = startOff; offs[1] = overOff; offs[2] = !S.shopOpen; offs[3] = !S.missionsOpen; offs[4] = !S.scoresOpen; offs[5] = !S.paused;
+    T.inn = -1; T.out = -1;
+    for (let i = 0; i < 6; i++) { if (!!ui4Nodes[i].hidden === offs[i]) continue; if (offs[i]) T.out = i; else T.inn = i; }
+    if (T.out >= 0) for (let i = 0; i < 6; i++) if (offs[i] && !ui4Nodes[i].hidden) panelFxLeave(ui4Nodes[i], ui4Names[i], T.inn >= 0 ? ui4Names[T.inn] : S.mode === 'playing' ? 'flight' : '');
+    if (offs[2] && !el.shop.hidden) for (const e of el.shop.querySelectorAll('.got, .new, .sold, .nope')) e.classList.remove('got', 'new', 'sold', 'nope');   // the shop is leaving: what a purchase left on its rows has been played, and is not played again when the shop next opens
+    return T.inn >= 0;
+  }
+  function ui4Turned() {
+    const T = ui4T;
+    for (let i = 0; i < 6; i++) if (!ui4Offs[i] && (i === T.inn)) panelFxArrive(ui4Nodes[i], ui4Names[i], T.out >= 0 ? ui4Names[T.out] : S.mode === 'playing' ? 'flight' : '');
+  }
+  function popsOld(camX) {                            // the floating calls as they were drawn before Pass 4: over everything, each where it was pushed
+    g.font = '400 20px Caprasimo, "Cooper Black", Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const p of S.pops) {
+      const k = p.age / (p.life || 0.8), y = p.y - 34 * (1 - (1 - k) * (1 - k));
+      const s = (p.s || 1) * (reduceMotion.matches ? 1 : 1 + 0.35 * Math.max(0, 1 - p.age / 0.1));        // each call lands a third bigger, then settles
+      const half = p.gold ? g.measureText(p.text).width * s / 2 + 6 : -1e5, x = clamp(p.x - camX, half, V.W - half);   // the big calls stay on the screen
+      g.globalAlpha = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
+      g.save(); g.translate(x, y); g.scale(s, s);
+      g.lineWidth = 5; g.strokeStyle = '#0F2438'; g.strokeText(p.text, 0, 0);
+      g.fillStyle = p.gold ? GOLD : '#FFF4DC'; g.fillText(p.text, 0, 0);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  function popsWake() {                               // what the old calls left set on the canvas, set at their old place in the frame: a painter that had come to lean on it still finds it
+    g.font = '400 20px Caprasimo, "Cooper Black", Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.globalAlpha = 1;
+  }
+  //<panels>
+  // The panels (drawn only). The style sheet does the moving (between the panels-css markers): the script only copies the
+  // panel that is leaving and says which way it went, tells an arriving panel what it came from, and gives the flight-over
+  // card's lines their turns, and marks the shop's rows with the side they will be dealt from. It writes its own classes
+  // (p4-pan-write on the card, p4-pan-lhs on rows of the shop that are out of sight), data-p4-pan-* and --p4-pan-at, and
+  // nothing else. It listens to one thing: the end of its own dealing-in on the shop's card, to keep p4-pan-lhs in step.
+  let panelFxN = 0;                                   // which showing of the flight-over card this is: a timer left over from an older showing does nothing
+  let panelFxGone = null, panelFxPair = false;        // the copy of the panel that left last, and whether a panel is arriving in its place in the same turn
+  const panelFxClear = () => { if (panelFxGone) { panelFxGone.remove(); panelFxGone = null; } };   // one exit at a time: an older copy still on the table is taken off
+  let panelFxTab = '', panelFxHeard = false;          // the shop's tab the rows were last marked against, and whether the shop's card is being listened to
+  function panelFxSides(fresh) {                      // WHICH WAY A TAB TURNS: the rows of every tab to the left of the one on show are marked (p4-pan-lhs), so that they are dealt in from the left when their tab is chosen; the rest come from the right
+    if (!fresh && panelFxTab === shop.tab) return;    // marked against this tab already
+    panelFxTab = shop.tab;
+    let left = true;
+    for (const t of TABS) {
+      const cur = t.id === shop.tab;
+      if (cur) left = false;
+      if (cur && !fresh) continue;                    // the rows on show keep their mark: they may still be on their way in
+      for (const it of t.rows) if (it.dom && it.dom.row) it.dom.row.classList.toggle('p4-pan-lhs', left);
+    }
+  }
+  function panelFxLeave(node, name, to) {             // a panel is about to be hidden and is still on show: name is 'start', 'over', 'shop', 'mis', 'scores' or 'pause'; `to` is the panel taking its place, 'flight' when a flight is on, or ''
+    if (name === 'over') { panelFxN++; node.classList.remove('p4-pan-write'); }   // the card stops being written: its copy is whole, and so is the card when it comes back
+    panelFxClear();
+    panelFxPair = !!to && to !== 'flight';
+    if (name === 'pause') return;                     // no exit: the flight is live again
+    if (to === 'start') return;                       // nor under the title: it has no card of its own, and a copy would lie straight under its lettering and buttons
+    const row = name === 'over' && window.getComputedStyle ? node.querySelector('.card-actions') : null, held = row ? window.getComputedStyle(row).transform : '';   // while the card lands, its row of buttons is held still on the page by an animation of its own (see the style sheet)
+    const gh = uiGhost(node, 260);
+    if (!gh) return;
+    if (held && held !== 'none') { const r = gh.querySelector('.card-actions'); if (r) r.style.transform = held; }   // a card left in mid landing: no part of a copy animates, so the row's hold is written onto the copy's row, and its buttons start where they stood
+    const drawer = name === 'shop' || name === 'mis' || name === 'scores';
+    // where it went: left behind as a flight begins; a drawer back down under the card; anything else is tucked under the drawer coming up
+    gh.setAttribute('data-p4-pan-out', to === 'flight' ? 'left' : drawer ? 'down' : 'under');
+    panelFxGone = gh;
+  }
+  function panelFxArrive(node, name, from) {          // a panel has just been shown: `from` is the panel it took the place of, 'flight' when a flight is on, or ''
+    if (!panelFxPair) panelFxClear();                 // nothing left in this turn: a copy still lying about belongs to an older turn, and is not drawn under the newcomer
+    panelFxPair = false;
+    if (name === 'over') node.classList.remove('p4-pan-write');   // back from the shop, missions or best flights it is whole; panelFxOver, which comes after this, says when it is to be written
+    node.setAttribute('data-p4-pan-from', from === 'shop' || from === 'mis' || from === 'scores' ? 'drawer' : 'far');   // uncovered by a drawer going down, or come from further off: the style sheet lands it accordingly
+    if (name === 'shop') {                            // the shop opens with its rows dealt from the right; from then on each tab's rows come from the side that tab lies on
+      panelFxSides(true);
+      // tidying my own class (p4-pan-lhs) when my own dealing-in ends on this card: the tab now on show is the one the other tabs' rows are marked against. Rows out of sight only; nothing waits for it
+      if (!panelFxHeard) { panelFxHeard = true; node.addEventListener('animationend', (e) => { if (e.animationName === 'p4-pan-deal' || e.animationName === 'p4-pan-deal-l') panelFxSides(false); }); }
+    }
+  }
+  function panelFxOver() {                            // the flight-over card has just come up for a flight that has just ended: it is written line by line, in 1.2 s at most
+    const card = el.over, n = ++panelFxN;
+    const at = (node, ms) => { node.style.setProperty('--p4-pan-at', (ms / 1000).toFixed(3) + 's'); };   // a line's turn, read by the style sheet
+    at(el.overCause, 0); at(el.overScore.parentNode, 40); at(el.overRank.parentNode, 110);            // what ended it, the metres (already counting), the rank; the postmark comes down at 160 (style sheet)
+    let t = 240, bankAt = 400;
+    for (const row of card.querySelectorAll('.log > div')) {      // the log, a row at a time: only the rows on show take a turn
+      if (row.hidden) continue;
+      at(row, t);
+      let k = 0;
+      for (const tag of row.querySelectorAll('.tag')) if (!tag.hidden) at(tag, t + 110 + 90 * k++);   // a tag pops after the figure it belongs to
+      if (row.contains(el.overBank)) bankAt = t;
+      t += 40;
+    }
+    at(el.overGoal, 800); at(el.overFact, 900);       // the last line is whole by 1.12 s
+    card.classList.add('p4-pan-write');
+    // The bank counts up from what it was before this flight as its row is written (0.7 s at most, so it is done by 1.1 s).
+    // Until this timer fires, and if it never does, the row holds the true figure, which paintOver wrote; the count
+    // follows the true figure and ends on it. It starts two frames before its row begins to show, so that a timer
+    // running a frame late never lets the finished figure be seen first.
+    setTimeout(() => {
+      if (n !== panelFxN || card.hidden || S.mode !== 'over' || !S.overShown || !ui4On) return;
+      countTo(el.overBank, bank() - S.banked, bank);
+    }, bankAt - 34);
+    setTimeout(() => { if (n === panelFxN) card.classList.remove('p4-pan-write'); }, 1300);   // written: tidy the class, so that nothing can play it twice
+  }
+  //</panels>
+  //<controls>
+  // The readouts in flight. Almost all of it is style (.stage.p4 ..., at the end of the style sheet) hung on the classes
+  // and attributes the game already sets as it writes the page. This hook does only what a style sheet cannot know: which
+  // of the beak's dots have just filled, whether a second wind was SPENT or only counted, which way the streak meter went
+  // or was pushed by the squall marker, and that the ride chip is about to leave. It reads the game and writes
+  // data-p4-ctl-* attributes and --p4-ctl-* properties; it sets no timer, listens to nothing and reads no layout: the
+  // ghost of the ride chip is measured once, by uiGhost.
+  let hudFxLoad = 0, hudFxWind = -1, hudFxOil = -1, hudFxGust = 0, hudFxMeter = 0;
+  function hudFx4(what, a, b) {                       // a readout is about to change (called just BEFORE the page is written, except 'fish', 'beak', 'winds' and 'banner', which come just after): 'fish' (a: it was a catch), 'beak' (a: a beakful), 'winds', 'streak' (a: percent now, b: percent shown), 'gale' (a: lit), 'squall' (a: on), 'ride' (a: the kind coming, '' for none; b: the kind going), 'banner'
+    if (what === 'fish') {
+      if (!a) { el.streak.removeAttribute('data-p4-ctl-m'); el.winds.removeAttribute('data-p4-ctl-gust'); hudFxLoad = 0; }   // a count that is not a catch is a flight beginning: nothing of the last flight's may answer again as the readouts arrive
+    } else if (what === 'beak') {                     // the dots that have just filled take their turns, 45 ms apart (one catch is one dot, and it pops at once)
+      const pips = el.catch.children, n = S.load | 0;
+      for (let k = hudFxLoad; k < n && k < pips.length - 1; k++) { const p = pips[k]; if (p && p.style) p.style.setProperty('--p4-ctl-dot', (k - hudFxLoad) * 45 + 'ms'); }
+      hudFxLoad = n;
+    } else if (what === 'winds') {                    // a wind or a drop SPENT in flight: the chip takes the gust. Counted afresh (a flight beginning, a spare from the stores): nothing
+      const w = S.windLeft | 0, o = S.oil | 0;
+      if (S.mode === 'playing' && (w < hudFxWind || o < hudFxOil)) el.winds.setAttribute('data-p4-ctl-gust', String(hudFxGust ^= 1));
+      else el.winds.removeAttribute('data-p4-ctl-gust');
+      hudFxWind = w; hudFxOil = o;
+    } else if (what === 'streak') {                   // grown: a nudge. Lost (a drop of three steps or more at once): a shake as it drains. Running down a step at a time: nothing
+      if (S.mode !== 'playing') el.streak.removeAttribute('data-p4-ctl-m');
+      else if (a > b) el.streak.setAttribute('data-p4-ctl-m', 'u' + (hudFxMeter ^= 1));
+      else if (b - a >= 12) el.streak.setAttribute('data-p4-ctl-m', 'd' + (hudFxMeter ^= 1));
+    } else if (what === 'squall') {                   // the marker comes or goes, and the meter beside it jumps aside or back: it settles into its new place from the side it came from. (No copy of the marker is left: it would fade over the meter, which is in its place at once)
+      if (S.mode !== 'playing') el.streak.removeAttribute('data-p4-ctl-m');
+      else if (!(S.gale > 0)) el.streak.setAttribute('data-p4-ctl-m', a ? 'a' : 'b');   // not while a gale streak is lit: the meter is beating, and the two together would pass 8 px
+    } else if (what === 'ride') {                     // the chip is about to be hidden: a copy of it goes back up under the buttons
+      if (!a && b) uiGhost(el.rideChip, 200);
+    }
+  }
+  //</controls>
+  //<calls>
+  const callsFxOn = true;                             // false: the floating calls are drawn as they always were (popsOld), over everything. true: callsFxUnder draws them, and nothing is drawn at their old place
+  // THE FLOATING CALLS, SPRUNG AND STACKED ('+2', 'Clean +6', 'Dodged', a ride's goodbye ...). Drawn from S.pops just before
+  // the flocks, so no call can cover a hazard, the puffin, its mount or the sea in front. Everything below is worked out
+  // afresh each frame from the list itself (it is in birth order), the camera, the puffin and the path it has flown.
+  // What is kept between frames: which ride was last seen under the puffin and the kind of the last one that left (callsFxRide,
+  // callsFxWas: so that the room kept for a mount eases away as it leaves), and three facts about each call, noted the first
+  // time it is drawn and never changed (callsFxSide, callsFxFrom, callsFxRank: which side of the puffin it was pushed on,
+  // where on the screen, and its place in the stack's order). Painting a frame twice changes none of them.
+  //   WHERE     a call hangs in the air where it was pushed, as it always did (p.x - camX: the puffin flies on and leaves it
+  //             behind, so it is never drawn ahead of its push), and is kept on the screen (the old margin, now for every
+  //             call and not only the gold ones). It floats up 22 units a second, every call alike, so two calls keep their
+  //             distance for life. A call pushed with its head less than 34 units from the top of the sky hangs BELOW the
+  //             puffin instead, and so does one with no room between the puffin (and its mount) and the top of the sky;
+  //             one pushed into the sea hangs above the puffin, and so does one with no room under the puffin. WHICH
+  //             SIDE is settled when the call is first drawn (how high the puffin was flying where the call was
+  //             pushed, by its own trail) and kept for life: a call pushed level with the puffin cannot change its
+  //             mind in mid air.
+  //   ARRIVING  0 to 0.22 s (the pass's beat), a pure function of the call's age, aged to the drawn moment with mix:
+  //             it grows from half size to 5 to 8 percent over (at 0.11 s) and settles; while it is over size its end
+  //             nearest the puffin stays put and the far end takes the overshoot (so it never reaches ahead of its place),
+  //             and it goes over only as far as the far end has room on the screen; it comes 5 units towards its place
+  //             and 0.9 past it. THE SIZE GOES BY STEPS OF A 24TH of the face's own size, the same steps for every call,
+  //             and the call is never turned: lettering at a size that has been drawn before comes out of the
+  //             rasteriser's glyph cache, and a size of its own for every frame of every call (as the old calls had for
+  //             their first tenth of a second, and a tilted call has at every angle) is drawn from the outlines each time.
+  //   STACKING  the newest call takes its place, nearest the puffin; an older one that would lie on it makes room: UPWARDS
+  //             if it hangs above the puffin, DOWNWARDS if below, by one line and a unit, and so on along the stack (so a
+  //             stack above the puffin reads downwards in the order things happened). The room is made over the
+  //             newcomer's first 0.22 s (fast, then gently) and given back over the last 15 percent of its life, and it
+  //             grows smoothly as two calls come to overlap sideways: a call glides, it never jumps. THE ORDER IS FOR
+  //             LIFE: a call's place in the stack is settled when it is first drawn (callsFxRank: nearest the puffin of
+  //             all, or just beyond the calls of its side that hang, as they are stacked then, more than half a line
+  //             nearer the puffin than it does) and never changes. Once A is beyond B it stays beyond B whatever the
+  //             puffin does, and what lifts B (the puffin's back, a mount's box, a call under it) lifts A with it. A
+  //             call the stack (or the puffin's back) has carried to the top of the sky stops at the margin and is gone
+  //             within 6 units more, and the same at the waterline: a tall stack loses its oldest line, it never overprints.
+  //   CLEAR     a call that shares the puffin's column is kept clear of the puffin and its mount (a box round both, set
+  //             from pixels: see callsFxZone): a call that hangs above the puffin is lifted by its back if the puffin
+  //             climbs into it, one below is pressed down, and what has been moved stays moved: the highest (or lowest)
+  //             the puffin has been while the call shared its column, by its own trail, says how far.
+  //   LONG      a call too long to hang at its push on a narrow screen (half its length and the margin come to more
+  //             than the room between its push and the left edge) is drawn up to 7 percent smaller if that will do, and
+  //             otherwise set on two lines, cut at its middle space (and then up to a fifth smaller if it must be), so
+  //             that it need not be drawn forward of its push, across the puffin's lane, to stay on the screen.
+  // Lettering as it was: the face, GOLD or cream, the navy outline, the fade over the last 35 percent of a call's life.
+  // THE BOXES, FROM PIXELS (tools/mountbox.js, 60 moments of a real flight or ride each: every pixel the mount and its
+  // passenger change, and how far from the puffin's centre the drawing reaches in a fifth of the moments or more: a
+  // wingtip that passes once a beat is not in it). The puffin's own box is what it covers in HALF of the moments or
+  // more (its wing is up to 35 above its centre a fifth of the time, 24 half of the time), without its streamers and
+  // its ring of air, which a call shows through. Back, front, top, bottom:
+  const callsFxZone = { '': [22, 32, 24, 28], kite: [82, 74, 64, 34], flare: [78, 66, 75, 44], cloud: [48, 50, 24, 42], float: [30, 34, 60, 28], bubble: [42, 37, 32, 45], flock: [96, 32, 50, 56] };   // the puffin alone (and on the tailwind), then with each mount: the puffer rides above it, the terns fly in two lines behind
+  const callsFxBeat = 0.22, callsFxRise = 22, callsFxTop = 34, callsFxStep = 24;
+  let callsFxCap = 0, callsFxX = null, callsFxY = null, callsFxM = null, callsFxW = null, callsFxH = null, callsFxP = null, callsFxA = null, callsFxS = null, callsFxD = null, callsFxC = null, callsFxR = null, callsFxO = null;   // one frame's working: filled and read inside one call
+  let callsFxRide = null, callsFxWas = '';            // the ride last seen under the puffin, and the kind of the last one that left
+  const callsFxSide = new WeakMap(), callsFxFrom = new WeakMap(), callsFxRank = new WeakMap();   // for each call, noted when it is first drawn: -1 it hangs above the puffin, 1 below; and how far from the left of the screen it was pushed
+  function callsFxCut(t) {                            // where a long call is cut in two: its space nearest the middle (0 when it has none)
+    let best = 0;
+    for (let i = t.indexOf(' '), mid = t.length / 2; i > 0; i = t.indexOf(' ', i + 1)) if (!best || Math.abs(i - mid) < Math.abs(best - mid)) best = i;
+    return best;
+  }
+  function callsFxReach(xa, xb, now, dir) {           // the highest (dir -1) or the lowest (1) the puffin has flown between world xa and xb, by its own trail; `now` is its height at the drawn moment
+    let best = trailY(xa, now);
+    const end = trailY(xb, now);
+    if (dir < 0 ? end < best : end > best) best = end;
+    for (let k = 0, j = trail.at; k < trail.n; k++, j = (j + TRAIL - 1) % TRAIL) {
+      const x = trail.x[j];
+      if (x < xa) break;
+      if (x <= xb && (dir < 0 ? trail.y[j] < best : trail.y[j] > best)) best = trail.y[j];
+    }
+    return best;
+  }
+  function callsFxPile(n) {                           // the stack among the first n calls of the frame's working: from the puffin outwards, each call keeps a line clear beyond every call before it in the order that it would lie on
+    const X = callsFxX, Y = callsFxY, HM = callsFxM, HW = callsFxW, HH = callsFxH, PR = callsFxP, DIR = callsFxD, RK = callsFxR, ORD = callsFxO;
+    for (let i = 0; i < n; i++) {
+      let a = i;
+      for (const r = RK[i]; a > 0 && RK[ORD[a - 1]] > r; a--) ORD[a] = ORD[a - 1];
+      ORD[a] = i;
+    }
+    if (n) Y[ORD[0]] = HM[ORD[0]];
+    for (let a = 1; a < n; a++) {
+      const i = ORD[a], x = X[i], hw = HW[i], hh = HH[i], dir = DIR[i];
+      let y = HM[i];
+      for (let pass = 0; pass < 2; pass++) for (let b = 0; b < a; b++) {
+        const j = ORD[b];
+        if (PR[j] <= 0) continue;
+        const need = hh + HH[j] + 1, gap = dir * (y - Y[j]);
+        if (gap >= need || (DIR[j] !== dir && gap <= -need)) continue;
+        const side = Math.min(x + hw, X[j] + HW[j]) - Math.max(x - hw, X[j] - HW[j]) - 2;
+        if (side <= 0) continue;
+        y += (Y[j] + dir * need - y) * PR[j] * smooth(clamp(side / 10, 0, 1)) * (DIR[j] === dir ? 1 : smooth(clamp((gap + need) / 8, 0, 1)));
+      }
+      Y[i] = y;
+    }
+  }
+  function callsFxNote() {                            // every frame, a call on show or not: which ride is under the puffin, and, when one LEAVES, which kind it was (the room kept for it eases away over a quarter of a second)
+    const ride = S.mode === 'playing' ? S.ride : null;
+    if (ride !== callsFxRide) { if (callsFxRide) callsFxWas = callsFxRide.kind; callsFxRide = ride; }
+  }
+  function callsFxUnder(camX, mix) {                  // the floating calls (S.pops), drawn UNDER the flocks, the puffin and the sea in front
+    const L = S.pops, n = L.length;
+    if (!n) return;
+    if (n > callsFxCap) {
+      callsFxCap = n + 16;
+      callsFxX = new Float64Array(callsFxCap); callsFxY = new Float64Array(callsFxCap); callsFxM = new Float64Array(callsFxCap); callsFxW = new Float64Array(callsFxCap); callsFxH = new Float64Array(callsFxCap);
+      callsFxP = new Float64Array(callsFxCap); callsFxA = new Float64Array(callsFxCap); callsFxS = new Float64Array(callsFxCap); callsFxD = new Int8Array(callsFxCap); callsFxC = new Int16Array(callsFxCap); callsFxR = new Float64Array(callsFxCap); callsFxO = new Int16Array(callsFxCap);
+    }
+    const X = callsFxX, Y = callsFxY, HM = callsFxM, HW = callsFxW, HH = callsFxH, PR = callsFxP, AG = callsFxA, SZ = callsFxS, DIR = callsFxD, CUT = callsFxC, RK = callsFxR, ORD = callsFxO;
+    const m = mix >= 0 && mix <= 1 ? mix : 1, back = (1 - m) * TUNE.step, b = S.bird, W = V.W, sea = V.seaY;
+    const px = V.birdX + lerp(b.prevXOff, b.xOff, m), py = lerp(b.prevY, b.y, m), wx = camX + V.birdX, pace = S.speed;
+    // the puffin's own box, and its mount's: eased in as a mount arrives and out over a quarter of a second as it leaves
+    const ride = S.mode === 'playing' ? S.ride : null, since = S.t - gone.at;
+    callsFxNote();                                    // which mount has just left (the game's own record of it is cleared by its painters, some at once)
+    const Z0 = callsFxZone[''], ZR = (ride && callsFxZone[ride.kind]) || Z0, ZW = callsFxZone[callsFxWas] || Z0;
+    const zin = ride ? smooth(clamp(ride.age / 0.25, 0, 1)) : 0, zout = since >= 0 && since < 0.25 ? 1 - smooth(since / 0.25) : 0;
+    const zb = Math.max(lerp(Z0[0], ZR[0], zin), lerp(Z0[0], ZW[0], zout)), zf = Math.max(lerp(Z0[1], ZR[1], zin), lerp(Z0[1], ZW[1], zout));
+    const zt = Math.max(lerp(Z0[2], ZR[2], zin), lerp(Z0[2], ZW[2], zout)), zu = Math.max(lerp(Z0[3], ZR[3], zin), lerp(Z0[3], ZW[3], zout));
+    g.font = '400 20px Caprasimo, "Cooper Black", Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {                     // each call by itself: its age at the drawn moment, its size, its place in the air
+      const p = L[i], a = Math.max(0, p.age - back), k = a / (p.life || 0.8), t = 1 - Math.min(1, a / callsFxBeat);
+      const xa = wx - pace * a;                       // about where in the world the puffin was when the call was pushed
+      let from = callsFxFrom.get(p), s = p.s || 1, wide = g.measureText(p.text).width, cut = 0;
+      if (from === undefined) { from = p.x - camX + pace * a; callsFxFrom.set(p, from); }   // where on the screen it was pushed
+      const room = Math.max(from, 40) - 6;            // from its push to the left edge, less the margin
+      if (wide * s / 2 > room) {                      // too long to hang at its push on this screen
+        const fit = room / (wide * s / 2);
+        if (fit >= 0.93 || !(cut = callsFxCut(p.text))) s *= Math.max(fit, 0.8);     // a little smaller will do (or it is one word)
+        else { wide = Math.max(g.measureText(p.text.slice(0, cut)).width, g.measureText(p.text.slice(cut + 1)).width); s *= clamp(room / (wide * s / 2), 0.8, 1); }   // on two lines
+      }
+      const hw = wide * s / 2 + 6, hh = (cut ? 21 : 10.5) * s + 0.5;
+      let dir = -1, y = p.y;                          // dir -1: it hangs above the puffin and makes room upwards; 1: below it, and downwards
+      if (p.y - hh < callsFxTop) { dir = 1; y = p.y + 54 + hh; }
+      else if (p.y + hh > sea - 6) y = p.y - 51 - hh;
+      else {
+        let side = callsFxSide.get(p);
+        if (side === undefined) {                     // settled once: the side of the puffin it was pushed on; the other side if there is no room for it on that one, between the puffin's box and the top of the sky or the waterline. And whether it was pushed far out: more than a line and a half beyond where the box would hold it (+-2 then)
+          const was = trailY(xa, py), zT = Math.max(zt, ZR[2]), zU = Math.max(zu, ZR[3]);
+          side = p.y > was ? 1 : -1;
+          if (Math.abs(p.y - was) > (side < 0 ? zT : zU) + hh + 32) side *= 2;
+          else if (side < 0 ? was - zT - 2 * hh - 8 < 0 : was + zU + 2 * hh + 8 > sea - 6) side = -side;
+          callsFxSide.set(p, side);
+        }
+        if (side > 1 || side < -1) side /= 2;
+        dir = side;
+      }
+      y -= callsFxRise * a;
+      const x = clamp(p.x - camX, hw, W - hw);
+      // Clear of the puffin and its mount, wherever they have been while the call shared their column: from the push
+      // (or from the puffin's nose reaching it) until its tail end slipped behind the puffin's back, or until now if
+      // it is still there. What the puffin's back has lifted stays lifted: a call is pushed aside once, and stays.
+      const x0 = Math.max(xa, p.x - hw - zf), x1 = Math.min(x + hw, px + zf) > Math.max(x - hw, px - zb) ? wx : Math.min(wx, p.x + hw + zb);
+      const w0 = Math.max(smooth(clamp((Math.min(p.x + hw, xa + zf) - Math.max(p.x - hw, xa - zb)) / 12, 0, 1)), smooth(clamp((x1 - x0) / 12, 0, 1)));   // in the column as it was pushed: at once. Flown into: over 12 units
+      if (x1 >= x0 && w0 > 0) {
+        const edge = callsFxReach(x0, x1, py, dir) + dir * ((dir < 0 ? zt : zu) + hh + 2);
+        if (dir < 0 ? y > edge : y < edge) y += w0 * (edge - y);
+      }
+      let rk = callsFxRank.get(p);
+      if (rk === undefined) {                         // its place in the stack, settled once: nearest the puffin of all, or just beyond the outermost older call of its side that hangs more than half a line nearer the puffin than it does
+        let m = -Infinity, lo = Infinity;
+        callsFxPile(i);                               // where the calls before it hang now, stacked among themselves
+        for (let q = 0; q < i; q++) {
+          const r = RK[q];
+          if (r < lo) lo = r;
+          if (DIR[q] === dir && r > m && dir * (Y[q] - y) < -(HH[q] + hh + 1) / 2) m = r;
+        }
+        if (m === -Infinity) rk = lo === Infinity ? 0 : lo - 1;
+        else { let nx = Infinity; for (let q = 0; q < i; q++) if (RK[q] > m && RK[q] < nx) nx = RK[q]; rk = nx === Infinity ? m + 1 : (m + nx) / 2; }
+        callsFxRank.set(p, rk);
+      }
+      X[i] = x; Y[i] = HM[i] = y; HW[i] = hw; HH[i] = hh; AG[i] = a; SZ[i] = s; DIR[i] = dir; CUT[i] = cut; RK[i] = rk;
+      PR[i] = (1 - t * t * t) * (1 - smooth(clamp((k - 0.85) / 0.15, 0, 1)));   // how much room it asks of the calls before it
+    }
+    // The stack, in the calls' own order from the puffin outwards (callsFxPile): each call starts from its lifted place
+    // (HM) and keeps a line clear, on its own side, beyond every call before it in the order that it overlaps sideways.
+    // The order never changes, so nothing passes through anything: a call the puffin's back goes on lifting carries the
+    // ones beyond it along, and a call pushed far out (Gale streak!, 92 units from the puffin) is simply beyond the near
+    // ones from its first frame. Two calls on opposite sides of the puffin make room only where they really meet.
+    callsFxPile(n);
+    g.lineWidth = 5; g.strokeStyle = '#0F2438';
+    for (let i = 0; i < n; i++) {
+      const p = L[i], s = SZ[i], a = AG[i], k = a / (p.life || 0.8), hh = HH[i], u = a / callsFxBeat, top = 6 + hh, low = sea - 6 - hh;
+      let x = X[i], y = Y[i], sc = s, alpha = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
+      if (u < 1) {                                    // arriving: 1 - (1 - u)^2 cos(1.5 pi u) runs 0, 1 at a third, 1.18 at a half, 1
+        const w = (1 - u) * (1 - u) * Math.cos(4.712389 * u), half = HW[i] - 6;
+        let grow = 1 - 0.5 * w;
+        if (grow > 1) {                               // over size: no further than the screen has room for, a whole step at most, and the end nearest the puffin stays where it is
+          if (half > 0) grow = Math.min(grow, 1 + Math.max(0, x - half - 3) / (2 * half));
+          sc = Math.max(s, Math.floor(s * grow * callsFxStep) / callsFxStep);
+          x -= half * (sc / s - 1);
+        } else sc = Math.min(s, Math.max(1, Math.round(s * grow * callsFxStep)) / callsFxStep);
+        y -= DIR[i] * 5 * w;
+      }
+      if (y < top) { alpha *= 1 - (top - y) / 6; y = top; }          // carried to the top of the sky: it stops at the margin and is gone within half a line more
+      else if (y > low) { alpha *= 1 - (y - low) / 6; y = low; }     // and the same at the waterline
+      if (!(alpha > 0)) continue;
+      g.globalAlpha = alpha;
+      g.save(); g.translate(x, y); g.scale(sc, sc);
+      g.fillStyle = p.gold ? GOLD : '#FFF4DC';
+      if (CUT[i]) {
+        const t1 = p.text.slice(0, CUT[i]), t2 = p.text.slice(CUT[i] + 1);
+        g.strokeText(t1, 0, -10.5); g.strokeText(t2, 0, 10.5); g.fillText(t1, 0, -10.5); g.fillText(t2, 0, 10.5);
+      } else { g.strokeText(p.text, 0, 0); g.fillText(p.text, 0, 0); }
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  //</calls>
 
   /* ---------- the panels and readouts around the scene ---------- */
   function threadFx(st) {                             // a keyhole threaded: the rim rings, air punches through the hole, the camera takes a knock
@@ -8107,6 +8859,7 @@ button { font: inherit; color: inherit; }
     el.catch.setAttribute('aria-label', 'Eels in the beak: ' + S.load + ' of ' + cap);
     for (let k = 0; k < pips.length - 1; k++) { pips[k].hidden = k >= cap; pips[k].classList.toggle('on', k < S.load); }
     if (full) { el.catchPlus.textContent = 'Beakful +' + S.fx.beakBonus; el.catch.classList.remove('full'); void el.catch.offsetWidth; el.catch.classList.add('full'); }
+    if (ui4Sync()) hudFx4('beak', !!full);
   }
   function setScore(bump, jackpot) {
     distShow();                                       // the headline is the distance; a hazard passed or an eel caught still makes it jump
@@ -8123,6 +8876,7 @@ button { font: inherit; color: inherit; }
     el.banner.classList.remove('show'); void el.banner.offsetWidth; el.banner.classList.add('show');
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(hideBanner, 2800);
+    if (ui4Sync()) hudFx4('banner');
     el.announce.textContent = head + (sub ? '. ' + sub + '.' : '.');
   }
   function setForecast(announce) {                    // no forecast is shown any more; a stage change is only felt, as the wind rising
@@ -8138,23 +8892,32 @@ button { font: inherit; color: inherit; }
     el.winds.setAttribute('aria-label', (total ? 'Second winds left: ' + S.windLeft : '') + (total && oils ? '. ' : '') + (oils ? 'Skuas the oilskin will turn: ' + S.oil : ''));
     for (let k = 0; k < 4; k++) { pips[k].hidden = k >= total; pips[k].classList.toggle('spent', k >= S.windLeft); }
     for (let k = 0; k < 3; k++) { pips[4 + k].hidden = k >= oils; pips[4 + k].classList.toggle('spent', k >= S.oil); }
+    if (ui4Sync()) hudFx4('winds');
   }
   function syncUI() {
     const m = S.mode, overUp = m === 'over' && S.overShown;
-    stage.dataset.mode = overUp ? 'over' : m === 'ready' ? 'ready' : 'flight';
-    el.start.hidden = m !== 'ready' || S.shopOpen;
-    el.over.hidden = !overUp || S.shopOpen;
-    el.shop.hidden = !S.shopOpen;
+    // Which panel is on show is worked out first and written once, so that Pass 4 can copy a panel that is about to leave
+    // while it is still there. What is shown, and when, is as it always was.
+    let startOff = m !== 'ready' || S.shopOpen, overOff = !overUp || S.shopOpen;
     const mis = misRead();                             // missions: the panel goes down if anything else has come up, and with no missions nothing shows
     if (S.missionsOpen && (!mis || S.shopOpen || S.paused || !(m === 'ready' || overUp))) S.missionsOpen = false;
-    if (S.missionsOpen) { el.start.hidden = true; el.over.hidden = true; paintMissions(); }
+    if (S.missionsOpen) { startOff = true; overOff = true; paintMissions(); }
+    if (S.scoresOpen && (S.shopOpen || S.missionsOpen || S.paused || !(m === 'ready' || overUp))) S.scoresOpen = false;   // best flights: its page goes down if anything else has come up
+    if (S.scoresOpen) { startOff = true; overOff = true; scorePaint(); }
+    if (S.paused) paintPauseMissions(mis);
+    const modeNow = overUp ? 'over' : m === 'ready' ? 'ready' : 'flight';
+    if (!ui4On && ui4Seen && fx4() && stage.dataset.mode !== 'flight' && ui4Changes(startOff, overOff, modeNow)) { ui4Sync(true); ui4Back = ui4On; }   // Pass 4, coming back on in mid session: with this change of screen, never in mid flight
+    const turned = ui4Sync() && ui4Turn(startOff, overOff);   // Pass 4 (drawn only): the panels about to leave are told now, while they are still on show
+    ui4Back = false;
+    stage.dataset.mode = modeNow;
+    el.start.hidden = startOff;
+    el.over.hidden = overOff;
+    el.shop.hidden = !S.shopOpen;
     el.mis.hidden = !S.missionsOpen;
     el.btnMis.hidden = !mis; el.btnMis2.hidden = !mis;
-    if (S.scoresOpen && (S.shopOpen || S.missionsOpen || S.paused || !(m === 'ready' || overUp))) S.scoresOpen = false;   // best flights: its page goes down if anything else has come up
-    if (S.scoresOpen) { el.start.hidden = true; el.over.hidden = true; scorePaint(); }
     el.scores.hidden = !S.scoresOpen;
-    if (S.paused) paintPauseMissions(mis);
     el.pause.hidden = !S.paused;
+    if (turned) ui4Turned();                          // and the one arriving, now that it is
     el.btnPause.hidden = m !== 'playing';
     el.btnPause.setAttribute('aria-pressed', String(S.paused));
     el.btnSound.setAttribute('aria-pressed', String(!Sound.muted()));
@@ -8550,6 +9313,7 @@ button { font: inherit; color: inherit; }
     el.overClean.title = S.clean + (S.clean === 1 ? ' whole shoal cleared' : ' whole shoals cleared');
     el.overBest.textContent = distFmt(S.far) + ' m';
     el.overNew.hidden = !S.newBest;
+    el.overBank.counting = (el.overBank.counting | 0) + 1;   // a count still running on the bank (Pass 4) gives way: the card is being written afresh
     el.overBank.textContent = String(have);
     el.overPlus.textContent = '+' + S.banked;
     el.overInterest.hidden = !S.interest;             // Harbour interest: how much of that was interest
@@ -8582,6 +9346,7 @@ button { font: inherit; color: inherit; }
     if (S.newBest) Sound.best();
     hideBanner();
     syncUI();
+    if (ui4Sync()) panelFxOver();                     // Pass 4 (drawn only): the card is written line by line
     staleKey = held.size > 0;
     if (document.hasFocus()) { try { el.btnAgain.focus({ preventScroll: true }); } catch (err) { /* focus is a nicety */ } }
   }
@@ -8903,7 +9668,8 @@ button { font: inherit; color: inherit; }
     cache,                                            // the cached sky: cache.on = false paints the sky the old way
     told, tell, tellHit, fxRnd,                       // Pass 2: what the flight has told the painters (drawn only)
     lightNow, swellLine, swellHigh, swellLow, coastH, skyStrike,   // Pass 3: where the light is, the swells' lines and how high and low each can stand, the far coast's height, and a way to make lightning for a picture
-    syncUI, setCatch, setWinds, paintHeat, showBanner, hideBanner, countTo,   // (prevx: the page's own writers, exported for the interface tools; nothing else in this file differs from the build before Pass 4)
+    fx4, ui4Sync, uiGhost, syncUI, setCatch, setWinds, paintHeat, showBanner, hideBanner, countTo, popsOld,   // Pass 4: the switch, the stage's class kept in step with it, the ghosts, and the page's own writers (for the picture tools)
+    ui4: () => ({ on: ui4On, ghosts: ui4Layer ? ui4Layer.children.length : 0 }),
     sleetPlan, sleetHits, sleetClear, sleetRoute, sleetAway, sleetSets, sleetCount, sleetWarn, sleetGap, sleetSpare, sleetLead, sleetGrace, laneTop, laneBot, laneY,   // sleet: the sweep laid for a breather, the hit test, the nearest clear height, and the lanes
     legAt: (st, wx) => Array.from(legC.subarray(0, 3 * legAt(st, wx))), swarmR,   // the course: every circle of a leg (x, y, r for each) with the puffin at wx; hooks.rings draws them
     skeinAt: (st, j, wx) => skeinAt(st, j, wx).slice(), skeinR,     // the course: where a skein's gannet is when the puffin is at wx, and its size
