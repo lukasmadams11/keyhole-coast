@@ -2405,7 +2405,7 @@ button { font: inherit; color: inherit; }
     tumble: { phase: 0, skips: 0, vb: 0, t: 0, T: 0, v0: 0, low: 1, age: 0, hitDist: 0, fx0: 0, fx1: 0, restAt: -9 },   // the crash: 0 in the air between skips, 1 ploughing a furrow; the furrow's ends, for its painter
     missionsOpen: false,                                             // the missions panel is up
   };
-  const hooks = { manual: false, calm: false, beat: null, plain2: false };          // for playtests: step by hand; force the calm path; stand in for the music's clock
+  const hooks = { manual: false, calm: false, beat: null, plain2: false, plain3: false, off3: '' };          // for playtests: step by hand; force the calm path; stand in for the music's clock
   hooks.bare = false;                                                // and: no ride bubbles and no tailwind launch, so only the plain course is flown
   hooks.missions = null;                                             // and: stand in for the missions, so their screens can be looked at alone
   const missionsView = () => (hooks.missions ? hooks.missions() : typeof Missions !== 'undefined' ? Missions.view() : null);   // the only way the screens read missions
@@ -7052,6 +7052,449 @@ button { font: inherit; color: inherit; }
     g.globalAlpha = 1;
   }
 
+  /* ---------- Pass 3 (light and weather): drawn only. Seven painters, called from render() at fixed places, each inside its
+     own g.save() / g.restore(). THE RULES: drawing only (read anything; write nothing but your own state between your
+     markers); no Math.random (hash(n) and the time t are the same on every paint); the same picture however often one
+     frame is painted; never read the hazards (S.stacks, S.skuas, S.sleet); nothing under reduced motion or hooks.plain3.
+     WHERE EACH LIES: the sky, far-coast and near-rock painters are called before the flocks, so they are BEHIND every
+     hazard and all the play; the sea painters draw on the water of their own swell (0 the far water, behind the play; 1 the
+     breaking line and 2 the near water, in front of it) and must stay on it: below swellLow(layer) anywhere, and up to the
+     swell's own line only through swellBand(), so nothing they draw can lie over anything in the air. ---------- */
+  const fx3 = (name) => !hooks.plain3 && !reduceMotion.matches && !(name && hooks.off3 && hooks.off3.indexOf(name) >= 0);   // is Pass 3 drawn at all? (hooks.off3, for the tools: a list of painters or places to leave out, 'sea1,weatherFxSky')
+  const light3 = { x: 0, y: 0, moon: false, up: false, k: 0 };
+  function lightNow() {                               // the light that paintSky has put in the sky this frame: where the sun is (or the moon, by paintSky's own rule), whether it is above the waterline, and how strong it is (it dims to 0.15 in a full storm)
+    const W = V.W, sea = V.seaY, s = SUN_TRACK[P.i], m = MOON_TRACK[P.i], L = light3;
+    L.x = lerp(s[0], s[2], P.t) * W; L.y = lerp(s[1], s[3], P.t) * sea; L.moon = false;
+    if (m && (P.i === 3 || P.t > 0.5)) { L.x = lerp(m[0], m[2], P.t) * W; L.y = lerp(m[1], m[3], P.t) * sea; L.moon = true; }
+    L.up = L.y < sea; L.k = 1 - P.storm * 0.85;
+    return L;
+  }
+  // The water of swell `layer` between x0 and x1, as a path: from the swell's own line down `depth` units (to the bottom of
+  // the frame when depth is left out). paintSwell draws the water's edge as straight pieces between joints every 8 units
+  // from -12; this path's top edge runs along those very pieces (an end that falls between two joints lies on the straight
+  // piece between them), so the top edge IS the water's edge: whatever fills it, or is clipped to it, lies on that water.
+  function swellBand(layer, camX, t, x0, x1, depth) {
+    const a = Math.max(-12, x0), b = Math.min(Math.floor((V.W + 24) / 8) * 8 - 12, x1);   // never past the water's last joint
+    g.beginPath();
+    if (!(b > a)) return;                             // nothing of it on the screen (or no number): an empty path
+    const ja = Math.floor((a + 12) / 8) * 8 - 12, jb = Math.floor((b + 12) / 8) * 8 - 12;   // the joint at or left of each end
+    const ya0 = swellLine(layer, ja, camX, t), yb0 = swellLine(layer, jb, camX, t);
+    const ya = a > ja ? ya0 + (swellLine(layer, ja + 8, camX, t) - ya0) * (a - ja) / 8 : ya0;   // the water's drawn edge at a and at b
+    const yb = b > jb ? yb0 + (swellLine(layer, jb + 8, camX, t) - yb0) * (b - jb) / 8 : yb0;
+    g.moveTo(a, ya);
+    for (let x = ja + 8; x < b; x += 8) g.lineTo(x, swellLine(layer, x, camX, t));
+    g.lineTo(b, yb);
+    if (depth === undefined) { g.lineTo(b, V.H + 14); g.lineTo(a, V.H + 14); }
+    else { g.lineTo(b, yb + depth); for (let x = b > jb ? jb : jb - 8; x > a; x -= 8) g.lineTo(x, swellLine(layer, x, camX, t) + depth); g.lineTo(a, ya + depth); }
+    g.closePath();
+  }
+  const swellReach = [2, 4.6, 6.3], swellRest = [-15, -2, 25];                       // how far each swell's line swings about its rest (times S.chop), and where it rests (from V.seaY)
+  const swellHigh = (layer) => V.seaY + swellRest[layer] - swellReach[layer] * S.chop;   // the highest that swell's line can stand now (the smallest y)
+  const swellLow = (layer) => V.seaY + swellRest[layer] + swellReach[layer] * S.chop;    // and the lowest: everything below this is that swell's water (or a nearer swell's)
+  function skyFx3(camX, t) { if (!fx3('weatherFxSky')) return; g.save(); weatherFxSky(camX, t); g.restore(); }
+  function farFx3(camX, t) { if (!fx3('rockFxFar')) return; g.save(); rockFxFar(camX, t); g.restore(); }
+  function nearFx3(camX, t) { if (!fx3('rockFxNear')) return; g.save(); rockFxNear(camX, t); g.restore(); }
+  function seaFx3(layer, camX, t, mix) {              // on the water: nothing here may be drawn above the swell's own line (free drawing only below swellLow(layer); up to the line only inside swellBand)
+    if (!fx3('sea' + layer)) return;
+    g.save(); g.beginPath(); g.rect(-12, swellHigh(layer) - 1, V.W + 24, V.H + 14 - swellHigh(layer)); g.clip();   // a backstop, and a cheap one: never higher than the line can ever stand
+    if (fx3('lightFxSea')) lightFxSea(layer, camX, t, mix);
+    if (fx3('weatherFxSea')) weatherFxSea(layer, camX, t);
+    g.restore();
+  }
+  //<light>
+  // The light on the sea, and the puffin's shadow (Pass 3). Flat pieces only, every one of them on the water, and nothing
+  // kept from one paint to the next.
+  // THE PATH lies under the sun, and under the moon while it is up. Both are read where paintSky puts them, each with a
+  // strength of its own (lightFxRead): nothing while its disc is behind the far water, all of it once the disc stands
+  // 40 units clear, less as the weather closes in and nothing from four fifths of a storm on. So a path grows and dies
+  // as its light does. Where the sky hands over (dusk, and the end of the night) the weaker light's path is taken from
+  // the stronger's, so the path falls to nothing and rises again under the other light: never two paths at once, and
+  // nothing pops. On the far water and on the breaking swell the path is a LIT CREST: a ribbon of the light's colour
+  // laid thinly along the water's edge (one fill of swellBand on the swell's own joints, so its top edge is the water's
+  // edge and it rides the swell), about 36 units by 6 on the far water and 60 by 10 on the breaking swell. No piece has
+  // a side taller than its own depth: nothing stands on the water like a slab or lies on it like a pane. Under the
+  // breaking swell's ribbon three dashes of the same paper, and on the near water rows of BROKEN LIGHT (a long dash
+  // and a short one a row, lengthening and shortening in place, each on a slow clock of its own: 3 to 7 seconds a
+  // breath): the path is whole far off and breaks up toward the eye. Dashes and rows all lie below swellLow of their swell.
+  // A ribbon's ends stand on the swell's joints (8 units apart), so as the light crosses the sky an end moves a joint at
+  // a time: the two ribbons are set a little off each other and each one's two ends half a joint apart, so only ever
+  // one end of one ribbon moves at once.
+  // A low light lays a long path: eight rows on the near water. A high one a shorter, brighter one: more light on the
+  // far and the breaking swell over four rows.
+  const lightFxSilver = '#CAD8EC';                    // the moon's light: its disc (#F2F0DE) mixed halfway to its halo (157,183,232)
+  const lightFxSun = { x: 0, e: 0, a: 0, p: 0, moon: false }, lightFxMoon = { x: 0, e: 0, a: 0, p: 0, moon: true };   // where it stands (x), how high (e: 0 on the water, 1 at the top of its track; the moon's is halved, so its path stays long), how strongly it lights the water (a: 0 to 1, for the shadow) and how strong its path is (p: a less the other light's)
+  function lightFxRead() {                            // the sun and the moon as paintSky has them this frame (its tracks, its storm)
+    const W = V.W, sea = V.seaY, s = SUN_TRACK[P.i], m = MOON_TRACK[P.i], k = clamp((0.8 - P.storm) / 0.7, 0, 1), A = lightFxSun, B = lightFxMoon;
+    const sy = lerp(s[1], s[3], P.t) * sea;
+    A.x = lerp(s[0], s[2], P.t) * W; A.e = clamp((sea - sy) / (sea * 0.8), 0, 1); A.a = A.p = k * smooth(clamp((sea + 10 - sy) / 50, 0, 1));
+    if (!m) { B.a = B.p = 0; return; }
+    const my = lerp(m[1], m[3], P.t) * sea;
+    B.x = lerp(m[0], m[2], P.t) * W; B.e = 0.5 * clamp((sea - my) / (sea * 0.8), 0, 1); B.a = 0.7 * k * smooth(clamp((sea + 4 - my) / 50, 0, 1));
+    A.p = Math.max(0, A.a - B.a); B.p = Math.max(0, B.a - A.a);
+  }
+  // Rows of broken light, added to the open path: `n` rows (the last one grows in as n does) `gap` apart from y0 down, w0
+  // wide in all at the first and w1 at the ninth. On each a long dash a little to one side of cx and a short one beyond
+  // its end, both lengthening and shortening on slow clocks of their own; `stretch` lengthens them all.
+  function lightFxRows(cx, y0, n, gap, w0, w1, thick, seed, t, stretch) {
+    for (let i = 0; i < n; i++) {
+      const y = y0 + i * gap;
+      if (y > V.H + 2) break;
+      const s = seed + i * 11, wide = (w0 + (w1 - w0) * i / 8) * Math.min(1, n - i) * stretch, side = i % 2 ? 1 : -1;
+      const b1 = 0.5 + 0.5 * Math.sin(t * (0.9 + 1.1 * hash(s)) + s), b2 = 0.5 + 0.5 * Math.sin(t * (0.9 + 1.1 * hash(s + 1)) + s * 1.7);
+      const c = cx + side * (0.03 + 0.14 * hash(s + 2)) * wide + Math.sin(t * 0.37 + s) * 2.5;
+      const a = wide * (0.2 + 0.24 * b1), b = wide * (0.24 * b2 - 0.05), hole = 3 + 5 * hash(s + 3);
+      g.rect(c - a / 2, y, a, thick);
+      if (b > 0.5) g.rect(side > 0 ? c - a / 2 - hole - b : c + a / 2 + hole, y, b, thick);
+    }
+  }
+  function lightFxPath(layer, camX, t, L) {           // one light's path on the far water (layer 0) or the breaking swell (1): the lit crest, one fill
+    const a = L.p;
+    if (a < 0.06) return;
+    const c = S.chop, bright = 0.85 + 0.35 * L.e, hw = layer ? 30 : 18, cx = L.x + layer * 2;
+    const x0 = cx - hw, x1 = cx + hw;                 // (swellBand lets a ribbon end anywhere on the water's edge, so it slides with the light)
+    g.fillStyle = L.moon ? lightFxSilver : P.sun;
+    if (layer === 0) {                                // the far water, behind the play: one faint ribbon, and nothing on it that moves but the water's own edge
+      g.globalAlpha = 0.26 * a * bright;
+      swellBand(0, camX, t, x0, x1, 2.5 + 0.5 * c);
+    } else {                                          // the breaking swell: its ribbon, and three dashes under it (below swellLow) where the path starts to break up
+      g.globalAlpha = 0.4 * a * bright;
+      swellBand(1, camX, t, x0, x1, 3 + c);
+      const yk = swellLow(1) + 2.2;
+      for (let i = 0; i < 3; i++) {
+        const s = 700 + i * 5 + (L.moon ? 40 : 0), l = hw * (0.6 + 0.25 * i + 0.4 * hash(s)) * (0.6 + 0.4 * Math.sin(t * (0.8 + hash(s + 1)) + s));
+        g.rect(cx + (hash(s + 2) - 0.5) * hw * 0.8 - l / 2, yk + i * 4.6, l, 1.8);
+      }
+    }
+    g.fill();
+  }
+  // THE SHADOW lies on the breaking swell under the puffin while it flies within 90 units of the water: ONE flat piece of
+  // the hour's ink, an ellipse lying level just below the lowest the breaking swell's line can stand (so it is drawn
+  // freely, with no clip: the swell's edge rises and falls above it, and the near swell passes in front of it).
+  // Skimming, it is small and firm; as the puffin climbs it widens, pales and slides away from the light, and is gone
+  // 90 units up. It is as strong as the light: fainter under the moon, fading with the path as the weather closes in,
+  // none when no light is up. Under a friend it is a friend's size (it grows over the first 0.4 s of the ride).
+  const lightFxBig = { kite: 1.9, flare: 1.7, cloud: 1.5, bubble: 1.3, float: 1.25 };   // how much wider than the puffin's the shadow of each ride is
+  function lightFxShadow(mix) {
+    const b = S.bird, r = S.ride, sea = V.seaY, by = lerp(b.prevY, b.y, mix);
+    const big = r && lightFxBig[r.kind] ? 1 + (lightFxBig[r.kind] - 1) * smooth(clamp((r.age || 0) / 0.4, 0, 1))
+      : !r && lightFxBig[gone.kind] ? 1 + (lightFxBig[gone.kind] - 1) * (1 - smooth(clamp((S.t - gone.at) / 0.4, 0, 1))) : 1;   // and it shrinks back over 0.4 s as a ride leaves (gone: the game's own drawn-only record of the ride that is going)
+    const up = (sea - 15 - (big - 1) * 10 - by) / 75;                                // 0 at the floor of the flight (a ride's keel hangs lower), 1 some 90 units over the water
+    if (!(up < 1) || by > sea + 4) return;
+    const A = lightFxSun, B = lightFxMoon, lit = A.a + 0.8 * B.a, s = Math.max(A.a, 0.8 * B.a) * clamp((sea + 4 - by) / 8, 0, 1);
+    if (s < 0.03) return;
+    const f = clamp(up, 0, 1), bx = V.birdX + lerp(b.prevXOff, b.xOff, mix);
+    const away = (A.a * clamp((bx - A.x) / 160, -1, 1) + 0.8 * B.a * clamp((bx - B.x) / 160, -1, 1)) / lit;   // which way the light throws it: -1 to the left, 1 to the right
+    const rx = lerp(13, 27, f) * big, ry = lerp(2.6, 4.4, f) * (0.6 + 0.4 * big);
+    g.fillStyle = P.ink; g.globalAlpha = 0.36 * s * (1 - smooth(f));
+    g.beginPath(); g.ellipse(bx + away * (4 + 14 * f), swellLow(1) + 1 + ry, rx, ry, 0, 0, TAU); g.fill();
+  }
+  function lightFxSea(layer, camX, t, mix) {          // the light's path on the far water and the breaking swell, and (layer 1) the puffin's shadow
+    if (layer === 2) return;                          // the near water's light is the rows of lightFxGlints
+    lightFxRead();
+    lightFxPath(layer, camX, t, lightFxSun);
+    lightFxPath(layer, camX, t, lightFxMoon);
+    if (layer === 1) lightFxShadow(mix);
+    g.globalAlpha = 1;
+  }
+  function lightFxGlints(t) {                         // in place of the old glints: the rows of broken light on the near water, under each light. Like the old ones they take the beat a little (paintGlints is still there for the old picture)
+    lightFxRead();
+    const y = swellLow(2) + 1.8, beat = 1 + 0.2 * Beat.pulse * Beat.amp;
+    for (let n = 0; n < 2; n++) {
+      const L = n ? lightFxMoon : lightFxSun;
+      if (L.p < 0.03) continue;
+      g.fillStyle = L.moon ? lightFxSilver : P.sun; g.globalAlpha = 0.55 * L.p * (0.85 + 0.35 * L.e);
+      g.beginPath(); lightFxRows(L.x, y, lerp(8.6, 3.6, smooth(L.e)), 4.2, 66, 160, 1.8, 500 + n * 200, t, beat); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  //</light>
+  //<weather>
+  // The weather has a shape, and it passes. Everything here is a function of what the frame already holds (S.squall, the squall
+  // schedule, S.bolt, S.chop, the palette, the camera and the time): nothing is kept from one paint to the next but the
+  // scratch list below. What it costs is path fills, so: a rectangle for the shelf's flat upper part, one scalloped strip
+  // under it, one strip more for the lip, and nothing at all outside a squall.
+  const weatherFxFlash = [230, 240, 255];             // the old flash's own colour (#E6F0FF)
+  const weatherFxL = { x: new Float32Array(80), y: new Float32Array(80), cx: new Float32Array(80), d: new Float32Array(80), k: new Float32Array(80) };   // this frame's scallops, right to left (scratch)
+  const weatherFxTaper = 260;                         // how long the shelf's wedge is, at its leading end and at its trailing one
+  function weatherFxGone() {                          // is the squall blowing over: has one just blown through (its last keyhole threaded no more than seven ago), or has the flight ended inside one? Read only: the schedule is never grown from here
+    if (S.squallOn) {                                 // a flight that ended inside a squall: it blows over, unless it had only just hit (its first keyhole still the last one threaded), where the shelf is still a wedge and draws back as it came
+      if (S.mode === 'playing' || Wild.seed !== S.seed) return false;
+      for (let i = Wild.spans.length - 1; i >= 0; i--) if (S.threaded >= Wild.spans[i][0]) return S.threaded > Wild.spans[i][0];
+      return false;
+    }
+    if (Wild.seed !== S.seed) return false;
+    const list = Wild.spans, at = S.threaded;
+    for (let i = list.length - 1; i >= 0; i--) if (at > list[i][1]) return at <= list[i][1] + 7;
+    return false;
+  }
+  function weatherFxSheet(s, e, f0, f1, top, dx, dy) {   // one sheet of the shelf as a path: the scallops s to e (right to left) moved by (dx, dy), closed along the top of the frame; between the points f0 and f1 it reaches up only as far as `top` (the flat part above that is a rectangle's work)
+    const L = weatherFxL;
+    g.beginPath();
+    g.moveTo(L.x[s] + dx, -14); g.lineTo(L.x[s] + dx, L.y[s] + dy);
+    for (let i = s; i < e; i++) g.quadraticCurveTo(L.cx[i] + dx, (L.y[i] + L.y[i + 1]) * 0.5 + 2 * L.d[i] + dy, L.x[i + 1] + dx, L.y[i + 1] + dy);
+    g.lineTo(L.x[e] + dx, -14);
+    if (f1 > f0) { g.lineTo(L.x[f1] + 1, -14); g.lineTo(L.x[f1] + 1, top); g.lineTo(L.x[f0] - 1, top); g.lineTo(L.x[f0] - 1, -14); }
+    g.closePath();
+  }
+  function weatherFxSky(camX, t) {                    // the weather in the sky: a squall's shelf of cloud, and lightning lighting its lip
+    const q = S.squall;
+    if (q <= 0) return;                               // no squall: nothing (a plain storm keeps the sky it had)
+    const W = V.W, qs = smooth(q), L = weatherFxL, cell = 96, off = camX * 0.05 + t * 3;
+    // Where the shelf lies. COMING ON, its nose comes in from ahead: to just ahead of the puffin while the squall is a keyhole
+    // off (S.squall up to 0.4), then over and away behind as it hits, fast at first and slowing (half the old speed at most).
+    // BLOWN THROUGH, the shelf does not draw back: its trailing edge comes in from ahead and crosses at a steady pace (the log
+    // of a value that dies away evenly is a clock), so the squall passes overhead and the sky opens behind it.
+    let nose = -1e6, tail = 1e6, deep = qs;
+    if (weatherFxGone()) {
+      if (q < 0.1) return;
+      tail = lerp(-60, W + weatherFxTaper + 40, 1 - Math.log(q) / Math.log(0.1)); deep = 1;
+    } else {
+      const ahead = V.birdX + 50;
+      nose = q <= 0.4 ? lerp(W + 30, ahead, q / 0.4) : lerp(ahead, -weatherFxTaper - 40, 1 - Math.sqrt(Math.max(0, (1 - q) / 0.6)));
+    }
+    // its lower edge: points about 96 apart (four scallops to a phone's width: every scallop is rows of curved edge, and those are what a path costs) on a far thing (camX * 0.05) that drifts a little, a scallop hanging between each two
+    const yq = lerp(30, 74, deep);
+    let n = 0, s = -1, e = -1, f0 = -1, f1 = -1, flat = 1e9;
+    for (let c = Math.floor((off + W + 12) / cell) + 1, c0 = Math.floor((off - 46) / cell); c >= c0 && n < 80; c--) {
+      const x = c * cell + hash(c * 11 + 4) * 34 - off;
+      const k = smooth(clamp((x - nose) / weatherFxTaper, 0, 1)) * smooth(clamp((tail - x) / weatherFxTaper, 0, 1));
+      const b = -12 + (yq + 12) * k + (hash(c * 5 + 2) - 0.5) * 9 * k;
+      L.x[n] = x; L.y[n] = b; L.k[n] = k; L.cx[n] = x - cell * (0.3 + 0.4 * hash(c * 7 + 1)); L.d[n] = (5 + hash(c * 17 + 3) * 11) * clamp(b / 56, 0.3, 1);
+      if (k > 0) { if (s < 0) s = n; e = n; }
+      if (k > 0.999) { if (f0 < 0) f0 = n; f1 = n; if (b < flat) flat = b; }   // where it hangs at its full depth: the flat part
+      n++;
+    }
+    if (s < 0) return;
+    s = Math.max(0, s - 1); e = Math.min(n - 1, e + 1);
+    if (e <= s) return;
+    const a = S.bolt > 0 ? S.bolt * S.bolt : 0;
+    // a paler sheet under a dark one: the same scallops, down and a little back
+    g.fillStyle = `rgb(${mixRGB(P.arr.cloudLow, P.arr.cloud, 0.3)})`;
+    weatherFxSheet(s, e, f0, f1, flat - 2, -3, 4); g.fill();
+    if (a > 0) {                                      // lightning: the lip catches it, thickest under the bolt and thinning to nothing 190 units either side
+      const bx = Wild.bx[0];
+      let any = false;
+      g.beginPath();
+      for (let i = s; i < e; i++) {
+        const xr = L.x[i], xl = L.x[i + 1];
+        if (xl > bx + 190 || xr < bx - 190) continue;
+        const ur = (xr - bx) / 190, ul = (xl - bx) / 190, uc = (L.cx[i] - bx) / 190, m = Math.min(L.y[i], L.y[i + 1]) - 1;
+        g.moveTo(xr, m); g.lineTo(xr, L.y[i] + 7 * Math.max(0, 1 - ur * ur));
+        g.quadraticCurveTo(L.cx[i], (L.y[i] + L.y[i + 1]) * 0.5 + 2 * L.d[i] + 7 * Math.max(0, 1 - uc * uc), xl, L.y[i + 1] + 7 * Math.max(0, 1 - ul * ul));
+        g.lineTo(xl, m); g.closePath(); any = true;
+      }
+      if (any) { g.fillStyle = `rgb(${weatherFxFlash})`; g.globalAlpha = Math.min(1, a * 1.3); g.fill(); g.globalAlpha = 1; }
+    }
+    g.fillStyle = `rgb(${mixRGB(P.arr.cloudLow, P.arr.ink, lerp(0.5, 0.72, qs))})`;   // never as dark as the ink
+    if (f1 > f0) g.fillRect(L.x[f1], -14, L.x[f0] - L.x[f1], flat + 14);
+    weatherFxSheet(s, e, f0, f1, flat - 1, 0, 0); g.fill();
+  }
+  function weatherFxSea(layer, camX, t) {             // the weather on the water of swell `layer`: whitecaps on the breaking line and the near water
+    if (layer === 0) return;                          // nothing on the far water: the pale piece that lay under the bolt's foot cost as much as the whole shelf (measured), and read least
+    const wind = clamp((S.chop - 1.2) * 0.45 + P.storm * 0.3 + S.squall * 0.4, 0, 1);   // a rough sea breaks without a storm; a storm and a squall break it more
+    if (wind < 0.05) return;                          // a calm sea does not break
+    // whitecaps: short pieces of the water's own edge (swellBand), on cells of the swell's own world, standing only while a
+    // crest passes under them. Each keeps its own length and travels with its water (swellBand lets it end anywhere on the edge).
+    const far = layer === 1, cell = far ? 44 : 60, off = camX * (far ? 1 : 1.35);
+    const rest = V.seaY + swellRest[layer], reach = swellReach[layer] * S.chop;
+    g.fillStyle = P.foam; g.globalAlpha = far ? 0.92 : 0.66;
+    for (let c = Math.floor((off - 44) / cell), c1 = Math.floor((off + V.W + 12) / cell); c <= c1; c++) {
+      const gate = wind * 0.85 - hash(c * 37 + layer * 911 + 5);            // how far the wind is past what this cell needs
+      if (gate <= 0) continue;
+      const len = (far ? 14 : 18) + hash(c * 43 + 2) * 12;                   // 14 to 26 units long on the breaking line, 18 to 30 on the near water
+      const x = c * cell + hash(c * 41 + 9) * (cell - 26) - off;             // where it is on the screen: it travels with its water
+      const up = (rest - swellLine(layer, x + len / 2, camX, t)) / reach;    // 1 on a crest, -1 in a trough
+      if (up < 0.2) continue;
+      const rise = clamp((up - 0.2) / 0.5, 0, 1);
+      swellBand(layer, camX, t, x, x + len, ((far ? 1.1 : 1.4) * Math.min(1, rise * 6) + (far ? 2.5 : 3.2) * rise) * Math.min(1, gate / 0.08));   // it grows from nothing as its crest comes up, and as the wind first reaches it
+      g.fill();
+    }
+  }
+  //</weather>
+  //<rocks>
+  // Every piece is cut from the numbers the scenery itself is drawn with (paintNearRocks: hash of the rock's cell, camera
+  // camX * 0.42; paintCoast: coastH at the joints it draws, camera camX * 0.12), so it sits on its rock. Flat pieces only:
+  // a lit side face a rock, a collar of foam at its foot, a thin sliver along the far skyline in pieces.
+  const rockFxR = new Float64Array(80);               // the near rocks on show, 10 numbers each: kind (0 stack, 1 keyhole stack, 2 stack with an arch), x, w, h, the arch's x, w and h, how far round the light is (-1 to 1), its own number (0 to 1)
+  const rockFxY = new Float64Array(80), rockFxTh = new Float64Array(80);   // the far skyline at the joints of a rim, and how deep the rim is at each
+  const rockFxL = { x: 0, y: 0, moon: false, amt: 0, cx: 0, cmoon: false, glow: 0 };
+  const rockFxT = { at: NaN, storm: NaN, lit: [0, 0, 0], litS: '', rimS: '', boltS: '', boltFarS: '', foamA: 1 };
+  const rockFxA = [0, 0, 0], rockFxB = [0, 0, 0], rockFxSilver = [182, 200, 229], rockFxFlash = [230, 240, 255];
+  const rockFxLum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+  const rockFxUp = (y) => clamp((V.seaY + 24 - y) / 70, 0, 1);                       // how much of a light reaches the rocks: all of it from 46 units up, none once it is 24 under the water
+  const rockFxLow = (y) => clamp((y - V.seaY + 190) / 90, 0, 1) * clamp((V.seaY + 60 - y) / 50, 0, 1);   // how much it glows along the coast: only when it is low, and for a little after it has set
+  const rockFxCss = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+  // The light on the rocks: the sun and the moon where paintSky puts them (lightNow's own tracks). Where the sky hands over
+  // from one to the other (dusk, and the end of the night) the one going down is taken from the one coming up, so the
+  // light falls to nothing and rises again on the other side: no rock ever swaps its lit side in one frame.
+  function rockFxLight() {
+    const W = V.W, sea = V.seaY, s = SUN_TRACK[P.i], m = MOON_TRACK[P.i], L = rockFxL, dry = clamp(1 - P.storm / 0.8, 0, 1);
+    const sx = lerp(s[0], s[2], P.t) * W, sy = lerp(s[1], s[3], P.t) * sea;
+    let mx = 0, my = sea * 3;
+    if (m) { mx = lerp(m[0], m[2], P.t) * W; my = lerp(m[1], m[3], P.t) * sea; }
+    let e = rockFxUp(sy) - rockFxUp(my);
+    L.moon = e < 0; L.amt = Math.abs(e) * dry; L.x = L.moon ? mx : sx; L.y = L.moon ? my : sy;
+    e = rockFxLow(sy) - rockFxLow(my);
+    L.cmoon = e < 0; L.glow = Math.abs(e) * dry; L.cx = L.cmoon ? mx : sx;
+    return L;
+  }
+  function rockFxTint(base, tgt, k, out) {            // base moved k of the way to tgt, and never lighter than the clouds of the hour
+    const cap = rockFxLum(P.arr.cloud) * 0.97, lb = rockFxLum(base);
+    for (let c = 0; c < 3; c++) out[c] = base[c] + (tgt[c] - base[c]) * k;
+    const lo = rockFxLum(out);
+    if (lo > cap && lo > lb) { const u = Math.max(0, (cap - lb) / (lo - lb)); for (let c = 0; c < 3; c++) out[c] = base[c] + (out[c] - base[c]) * u; }
+    return out;
+  }
+  function rockFxTones(L) {                           // the colours, worked out only when the palette moves
+    const T = rockFxT;
+    if (T.at === P.at && T.storm === P.storm && T.sea === V.seaY) return T;
+    T.at = P.at; T.storm = P.storm; T.sea = V.seaY;
+    const A = P.arr, a = rockFxA, b = rockFxB, warm = clamp((L.y / V.seaY - 0.3) / 0.45, 0, 1);   // a low sun is warm: the sandstone's own colour comes up in the rock
+    if (L.moon) rockFxTint(A.near, rockFxSilver, 0.5 * L.amt, T.lit);
+    else { for (let c = 0; c < 3; c++) a[c] = lerp(A.sun[c], A.rockHi[c], 0.62 * warm); rockFxTint(A.near, a, lerp(0.42, 0.62, warm) * L.amt, T.lit); }
+    T.litS = rockFxCss(T.lit);
+    for (let c = 0; c < 3; c++) a[c] = lerp(A.far[c], A.low[c], 0.35);               // the far coast as its haze leaves it
+    T.rimS = rockFxCss(rockFxTint(a, L.cmoon ? rockFxSilver : A.sun, 0.85, b));    // the rim at its full colour: a weak one is drawn thinner in the paint (its alpha), never as a line of an in-between colour
+    T.boltS = `rgb(${mixRGB(A.near, rockFxFlash, 0.6)})`; T.boltFarS = `rgb(${mixRGB(A.far, rockFxFlash, 0.66)})`;
+    T.foamA = 0.74 - 0.22 * P.stars;                  // in a calm sea, no brighter than the breaking line of the sea in front of it; a rough sea adds to it (see rockFxNear)
+    return T;
+  }
+  function rockFxFind(camX) {                         // the near rocks on the screen, from the numbers paintNearRocks draws with; returns how many
+    const off = camX * 0.42, cell = 360, R = rockFxR, W = V.W;
+    const first = Math.floor((off - 160) / cell), last = Math.floor((off + W + 160) / cell);
+    let n = 0;
+    for (let c = first; c <= last && n < 8; c++) {
+      if (hash(c * 71 + 3) > 0.62) continue;
+      const x = c * cell + 40 + hash(c * 13 + 8) * 220 - off;
+      if (x < -145 || x > W + 70) continue;           // nothing of it or of its foam is on the screen
+      const i = n * 10; n++;
+      R[i + 1] = x; R[i + 8] = hash(c * 53 + 7);
+      if (hash(c * 47 + 2) < 0.4) { R[i] = 1; R[i + 2] = 44 + hash(c * 19 + 2) * 12; R[i + 3] = 160 + hash(c * 23 + 4) * 70; continue; }
+      const w = 30 + hash(c * 19 + 2) * 38, h = 60 + hash(c * 23 + 4) * 150;
+      R[i] = 0; R[i + 2] = w; R[i + 3] = h;
+      if (hash(c * 31 + 6) < 0.42) { R[i] = 2; R[i + 4] = x + w * 0.44; R[i + 5] = 30 + hash(c * 37) * 26; R[i + 6] = h * (0.3 + hash(c * 41) * 0.2); }
+    }
+    return n;
+  }
+  // One side face of rock i, added to the path: up the rock's own flank, over its shoulder, and back down a clean inner
+  // edge `s` of the way in (1 for the sun, less for a rim). side > 0 is its right. With `hole`, a keyhole stack also gets
+  // the reveal of its keyhole: the wall of the hole that looks at the light.
+  function rockFxFace(i, side, s, hole) {
+    const R = rockFxR, kind = R[i], x = R[i + 1], w = R[i + 2], h = R[i + 3], base = V.seaY - 8;
+    if (kind === 1) {
+      const a0 = x - w * 0.23, a1 = x + w * 0.23, ar = (a1 - a0) / 2, floor = base - h * 0.36, crown = base - h * 0.74 + ar, bw = 3 * s;
+      if (side > 0) {
+        g.moveTo(x + w * 0.66, base + 8); g.lineTo(x + w * 0.5, base - h * 0.45); g.lineTo(x + w * 0.42, base - h * 0.86); g.lineTo(x + w * 0.2, base - h * 0.96);
+        g.lineTo(x + w * (0.2 - 0.108 * s), base - h * (0.96 + 0.012 * s)); g.lineTo(x + w * (0.42 - 0.12 * s), base - h * 0.86);
+        g.lineTo(x + w * (0.5 - 0.125 * s), base - h * 0.45); g.lineTo(x + w * (0.66 - 0.16 * s), base + 8); g.closePath();
+        if (hole) { g.moveTo(a0, floor); g.lineTo(a0, crown); g.arc(x, crown, ar, Math.PI, Math.PI + 1.15); g.arc(x, crown, ar + bw, Math.PI + 0.75, Math.PI, true); g.lineTo(a0 - bw, floor); g.closePath(); }
+      } else {
+        g.moveTo(x - w * 0.64, base + 8); g.lineTo(x - w * 0.52, base - h * 0.5); g.lineTo(x - w * 0.44, base - h * 0.93);
+        g.lineTo(x - w * (0.44 - 0.224 * s), base - h * (0.93 + 0.056 * s)); g.lineTo(x - w * (0.52 - 0.14 * s), base - h * 0.5); g.lineTo(x - w * (0.64 - 0.16 * s), base + 8); g.closePath();
+        if (hole) { g.moveTo(a1, floor); g.lineTo(a1, crown); g.arc(x, crown, ar, 0, -1.15, true); g.arc(x, crown, ar + bw, -0.75, 0); g.lineTo(a1 + bw, floor); g.closePath(); }
+      }
+      return;
+    }
+    if (side > 0) {
+      g.moveTo(x + w * 0.66, base + 8); g.lineTo(x + w * 0.5, base - h * 0.4); g.lineTo(x + w * 0.4, base - h * 0.78); g.lineTo(x + w * 0.22, base - h * 0.97);
+      g.lineTo(x + w * (0.22 - 0.2 * s), base - h * (0.97 + 0.01875 * s)); g.lineTo(x + w * (0.4 - 0.3 * s), base - h * 0.78);
+      g.lineTo(x + w * (0.5 - 0.27 * s), base - h * 0.4); g.lineTo(x + w * (0.66 - 0.26 * s), base + 8); g.closePath();
+      if (kind === 2) {                               // and the outer leg of its arch
+        const ax = R[i + 4], aw = R[i + 5], ah = R[i + 6];
+        g.moveTo(ax + aw + 16, base + 8); g.lineTo(ax + aw + 10, base - ah * 0.92); g.lineTo(ax + aw + 10 - 16 * s, base - ah * 0.92 - 0.08 * ah * 16 * s / (aw + 14)); g.lineTo(ax + aw + 16 - 5.5 * s, base + 8); g.closePath();
+      }
+    } else {
+      g.moveTo(x - w * 0.62, base + 8); g.lineTo(x - w * 0.5, base - h * 0.55); g.lineTo(x - w * 0.42, base - h * 0.92);
+      g.lineTo(x - w * (0.42 - 0.32 * s), base - h * (0.92 + 0.08 * s)); g.lineTo(x - w * (0.5 - 0.29 * s), base - h * 0.55); g.lineTo(x - w * (0.62 - 0.26 * s), base + 8); g.closePath();
+    }
+  }
+  const rockFxLap = (x, up, camX, t) => g.lineTo(x, swellLine(0, x, camX, t) - up);   // a point of the foam: `up` units above the far water's own line
+  // The foam round one rock's foot (its flanks meet the far water at xa and xb), added to the path: a low sill across the
+  // foot, a mound against each flank, and a tail on the water either side. The far swell runs from the right, so that is
+  // the side it piles up on. It breathes slowly, each rock in its own time, and stands taller in a rough sea.
+  function rockFxCollar(xa, xb, camX, t, seed, rough, low) {
+    const br = 0.5 + 0.5 * Math.sin(t * 1.5 + seed * 40), sl = 0.5 + 0.5 * Math.sin(t * 0.63 + seed * 97);
+    const hW = 2 + 2.4 * rough + (0.8 + 1.4 * rough) * br, hL = 1.5 + 1.2 * rough + (0.5 + 0.9 * rough) * (1 - br);
+    const lW = 9 + 8 * rough + (3 + 5 * rough) * sl, lL = 5 + 4 * rough + 2.5 * (1 - sl), sill = 1.1 + 0.5 * rough + 0.3 * sl;
+    const n = Math.max(2, Math.ceil((xb - xa - 7) / 14)), step = (xb - xa - 7) / n;
+    g.moveTo(xa - lL, low);
+    rockFxLap(xa - lL, -0.4, camX, t); rockFxLap(xa - lL * 0.5, hL * 0.5, camX, t); rockFxLap(xa - 1.5, hL, camX, t);
+    for (let j = 0; j <= n; j++) { const u = j / n, edge = Math.abs(u - 0.5) * 2; rockFxLap(xa + 3.5 + j * step, sill * (1 + 0.22 * Math.sin(j * 2.4 + seed * 9)) + (u < 0.5 ? hL : hW) * 0.3 * edge * edge * edge, camX, t); }
+    rockFxLap(xb + 1.5, hW, camX, t); rockFxLap(xb + lW * 0.27, hW * 0.46, camX, t); rockFxLap(xb + lW * 0.5, hW * (0.5 + 0.24 * br), camX, t); rockFxLap(xb + lW * 0.76, hW * 0.2, camX, t); rockFxLap(xb + lW, -0.4, camX, t);   // the weather side: the mound on the flank, and a second lobe out on the water
+    g.lineTo(xb + lW, low); g.closePath();
+  }
+  // A flat sliver along the far skyline, on the joints paintCoast draws it with: `thick` deep under cx and thinning to
+  // nothing `reach` away; with `facing`, only on the slopes that look at cx. It is cut into pieces, each tapering to a
+  // point at both ends: there is none where the coast is awash (lower than 3 units over the far water's rest line, and
+  // the far water covers it), and none across a lighthouse's foot (the tower stands in front of its hill's edge).
+  // Makes the path; false when none of it is on show.
+  function rockFxRim(camX, cx, reach, thick, facing) {
+    const off = camX * 0.12, base = V.seaY - 12, wet = V.seaY - 15, Y = rockFxY, D = rockFxTh;
+    const a = Math.max(-12, Math.floor((cx - reach + 12) / 8) * 8 - 12), b = Math.min(Math.floor((V.W + 24) / 8) * 8 - 12, Math.ceil((cx + reach + 12) / 8) * 8 - 12);
+    const n = Math.min(Y.length, Math.round((b - a) / 8) + 1);
+    if (!(n > 2)) return false;
+    for (let j = 0; j < n; j++) Y[j] = base - coastH(a + j * 8 + off);
+    for (let j = 0; j < n; j++) {
+      const x = a + j * 8, d = (x - cx) / reach, f = Math.max(0, 1 - d * d);
+      let th = thick * f * f * clamp((wet - Y[j] - 3) / 4, 0, 1);
+      if (th > 0 && facing) th *= clamp(0.5 + (x < cx ? 1 : -1) * (Y[Math.min(n - 1, j + 1)] - Y[Math.max(0, j - 1)]) * 0.11, 0, 1.25);
+      if (th > 0) { const wx = x + off - LIGHT_AT; th *= clamp((Math.abs(wx - Math.round(wx / LIGHT_EVERY) * LIGHT_EVERY) - 9) / 7, 0, 1); }   // nothing within 9 units of a lighthouse (its foot is 12 wide), all of it from 16: it slides, it never steps
+      D[j] = th < 0.12 ? 0 : th;
+    }
+    let any = false, j = 0;
+    g.beginPath();
+    while (j < n) {
+      if (!(D[j] > 0)) { j++; continue; }
+      let e = j;
+      while (e + 1 < n && D[e + 1] > 0) e++;
+      const s0 = Math.max(0, j - 1), s1 = Math.min(n - 1, e + 1);
+      g.moveTo(a + s0 * 8, Y[s0]);
+      for (let q = s0 + 1; q <= s1; q++) g.lineTo(a + q * 8, Y[q]);
+      for (let q = e; q >= j; q--) g.lineTo(a + q * 8, Y[q] + D[q]);
+      g.closePath();
+      any = true; j = e + 1;
+    }
+    return any;
+  }
+  function rockFxFar(camX, t) {                       // light on the far coast: the sun's or the moon's glow along its edge, and lightning
+    const L = rockFxLight(), T = rockFxTones(L);
+    if (L.glow > 0.06 && rockFxRim(camX, L.cx, 96, 2.4, false)) { g.globalAlpha = Math.min(1, L.glow); g.fillStyle = T.rimS; g.fill(); }
+    if (S.bolt > 0 && rockFxRim(camX, +Wild.bx[0] || 0, 96, 2.8, true)) { g.globalAlpha = Math.min(1, S.bolt * S.bolt * 1.1); g.fillStyle = T.boltFarS; g.fill(); }
+  }
+  function rockFxNear(camX, t) {                      // the near rocks: a lit side, foam at the foot, and lightning
+    const n = rockFxFind(camX);
+    if (!n) return;
+    const L = rockFxLight(), T = rockFxTones(L), R = rockFxR, N = n * 10;
+    if (L.amt > 0.03) {
+      const s = L.moon ? 0.45 : 1, near = P.arr.near;
+      for (let i = 0; i < N; i += 10) { const d = clamp((L.x - R[i + 1]) / 130, -1, 1); R[i + 7] = d < 0 ? -smooth(-d) : smooth(d); }   // a rock right under the light is all silhouette; its faces come up as it draws away
+      let any = false;                                // the lit faces: every rock far enough round shares one fill
+      g.beginPath();
+      for (let i = 0; i < N; i += 10) { const k = R[i + 7]; if (k > -0.995 && k < 0.995) continue; rockFxFace(i, k, s, true); any = true; }
+      if (any) { g.fillStyle = T.litS; g.fill(); }
+      for (let i = 0; i < N; i += 10) {               // and a rock passing under the light has its own colour, on its way to the rock's own
+        const k = R[i + 7], a = Math.abs(k);
+        if (a >= 0.995 || a < 0.04) continue;
+        g.beginPath(); rockFxFace(i, k, s, true);
+        g.fillStyle = `rgb(${mixRGB(near, T.lit, a)})`; g.fill();
+      }
+    }
+    if (S.bolt > 0) {                                 // lightning: the faces that look at the bolt flash pale
+      const bx = +Wild.bx[0] || 0;
+      g.beginPath();
+      for (let i = 0; i < N; i += 10) rockFxFace(i, bx - R[i + 1], 0.6, true);
+      g.globalAlpha = Math.min(1, S.bolt * S.bolt * 1.15); g.fillStyle = T.boltS; g.fill();
+    }
+    const rough = clamp((S.chop - 1) / 1.4, 0, 1), low = swellLow(0) + 1.5;
+    g.beginPath();
+    for (let i = 0; i < N; i += 10) {
+      const kind = R[i], x = R[i + 1], w = R[i + 2];
+      rockFxCollar(kind === 1 ? x - w * 0.62 : x - w * 0.59, kind === 1 ? x + w * 0.64 : kind === 2 ? R[i + 4] + R[i + 5] + 15 : x + w * 0.62, camX, t, R[i + 8], rough, low);
+    }
+    g.globalAlpha = Math.min(0.9, T.foamA + 0.2 * rough); g.fillStyle = P.foam; g.fill();
+  }
+  //</rocks>
+
   /* ---------- Pass 2 (impact): what the flight told, drawn. toldPaint is called in render() BEFORE the flocks, so nothing
      here can ever cover a flock, the fish, the puffin, the sleet or a skua. Each painter is handed one event `e` (see tell
      and tellHit for its fields), its age in seconds on the flight's clock, the camera, and the frame's mix. THE RULES:
@@ -7555,10 +7998,14 @@ button { font: inherit; color: inherit; }
     paintSky(t);
     paintClouds(camX, t);
     paintLightning();
+    skyFx3(camX, t);                                  // Pass 3, the weather in the sky: behind the coast, the rocks, the flocks and all the play
     paintCoast(camX, t);
+    farFx3(camX, t);                                  // Pass 3, light on the far coast: behind the rocks and the flocks
     paintLife(camX, t);
     paintNearRocks(camX);
+    nearFx3(camX, t);                                 // Pass 3, the near rocks' lit sides and the foam at their feet: behind the flocks
     paintSwell(0, camX, t);
+    seaFx3(0, camX, t, mix);                          // Pass 3, light and weather ON THE WATER of each swell, and only on it
     npcPaint(camX, t, 0);                             // characters on the water, behind the play
     paintGoneUnder(mix);                              // a leaving mount goes behind the flocks: it never covers a hazard
     toldPaint(camX, mix);                             // and so does everything Pass 2 draws in the air
@@ -7573,11 +8020,13 @@ button { font: inherit; color: inherit; }
     paintBits(camX, false);
     skidPaint(camX);
     paintSwell(1, camX, t);
+    seaFx3(1, camX, t, mix);
     npcPaint(camX, t, 1);                             // and any that sit in front of the near swell
     paintBits(camX, true);
     paintSwell(2, camX, t);
+    seaFx3(2, camX, t, mix);
     paintShoals(camX, t);
-    paintGlints(t);
+    if (fx3('lightFxGlints')) { g.save(); lightFxGlints(t); g.restore(); } else paintGlints(t);
     paintFog(t);
     paintFogSight(camX);
     paintSkuas(camX, t);                              // over the fog: a hunter's warning must never be hidden
@@ -8453,6 +8902,8 @@ button { font: inherit; color: inherit; }
     down: (src) => { if (S.mode === 'playing' && !S.paused) flap(); pressHold(src || 'test'); }, up: (src) => letGo(src || 'test'), flightTilt,   // free flight: press and let go as a finger does
     cache,                                            // the cached sky: cache.on = false paints the sky the old way
     told, tell, tellHit, fxRnd,                       // Pass 2: what the flight has told the painters (drawn only)
+    lightNow, swellLine, swellHigh, swellLow, coastH, skyStrike,   // Pass 3: where the light is, the swells' lines and how high and low each can stand, the far coast's height, and a way to make lightning for a picture
+    syncUI, setCatch, setWinds, paintHeat, showBanner, hideBanner, countTo,   // (prevx: the page's own writers, exported for the interface tools; nothing else in this file differs from the build before Pass 4)
     sleetPlan, sleetHits, sleetClear, sleetRoute, sleetAway, sleetSets, sleetCount, sleetWarn, sleetGap, sleetSpare, sleetLead, sleetGrace, laneTop, laneBot, laneY,   // sleet: the sweep laid for a breather, the hit test, the nearest clear height, and the lanes
     legAt: (st, wx) => Array.from(legC.subarray(0, 3 * legAt(st, wx))), swarmR,   // the course: every circle of a leg (x, y, r for each) with the puffin at wx; hooks.rings draws them
     skeinAt: (st, j, wx) => skeinAt(st, j, wx).slice(), skeinR,     // the course: where a skein's gannet is when the puffin is at wx, and its size

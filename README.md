@@ -45,6 +45,8 @@ A hold-to-fly endless runner in a single HTML file. A puffin runs along the sea;
   | `node tools/look.js index.html out/` | contact sheets of every animation (take-off, crash, each mount arriving and leaving, each hazard) to judge motion by eye |
   | `node tools/controls.js index.html` | the picture checks still catch deliberately damaged copies of the game (a hazard one shade off, a mark in the lane ahead, a veil over the canvas and so on), and still miss the few things they are known to miss |
   | `node tools/shot-selftest.js index.html` | the browser driver gives the same picture every time and leaves nothing running |
+  | `node tools/scene3.js index.html out/` | whole pictures of the scene at four hours of the day by four kinds of weather, to judge light and weather by eye |
+  | `node tools/ab3.js index.html` | what the light and weather cost a frame, switched on against switched off |
 
   Each tool's header says what it does not see. `tools/shot.js` drives the headless Chromium (it looks for the one Playwright installs on a Mac; set `CHROME_BIN` to use another), and `tools/kc-world.js` is the pinned world the picture checks share: no frame loop of the page's own, seeded random numbers, a still clock.
 
